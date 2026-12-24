@@ -457,10 +457,13 @@ class Handler(SimpleHTTPRequestHandler):
         username = str(body.get("username", "")).strip()
         password = str(body.get("password", ""))
         users = load_users()
-        if username not in users or not check_password(password, users[username]):
+        # Nom d'utilisateur insensible à la casse : « claire » et « Claire » sont le même compte.
+        canonical = next((key for key in users if key.lower() == username.lower()), None)
+        if not canonical or not check_password(password, users[canonical]):
             record_failure(ip)
             self.send_json(401, {"error": "Identifiant ou mot de passe incorrect."})
             return
+        username = canonical
         FAILED.pop(ip, None)
         token = secrets.token_urlsafe(32)
         SESSIONS[token] = (username, time.time() + SESSION_SECONDS)
