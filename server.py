@@ -34,6 +34,45 @@ FAILED = {}    # ip -> (count, locked_until)
 MAX_FAILED = 5
 LOCK_SECONDS = 30
 SESSION_SECONDS = 7 * 24 * 60 * 60
+START_TIME = time.time()
+DEPLOYED_COMMIT = os.environ.get("RENDER_GIT_COMMIT", "").strip()
+if not DEPLOYED_COMMIT:
+    try:
+        with open(os.path.join(ROOT, "version.txt"), encoding="utf-8") as _vf:
+            DEPLOYED_COMMIT = _vf.read().strip()
+    except Exception:
+        DEPLOYED_COMMIT = ""
+
+
+def check_github_update():
+    """Compare le commit déployé au dernier commit GitHub (branche master).
+    Retourne True si GitHub a un commit plus récent que celui déployé."""
+    try:
+        req = urllib.request.Request(
+            "https://api.github.com/repos/Nicolass67/soir-de-jeux/commits?per_page=1",
+            headers={"User-Agent": "SoirDeJeux/1.0", "Accept": "application/vnd.github+json"},
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        if not data:
+            return False, ""
+        sha = data[0].get("sha", "")
+        date_str = data[0].get("commit", {}).get("committer", {}).get("date", "")
+        # Comparaison par SHA si disponible
+        if DEPLOYED_COMMIT and sha and sha != DEPLOYED_COMMIT and not sha.startswith(DEPLOYED_COMMIT) and not DEPLOYED_COMMIT.startswith(sha):
+            return True, sha
+        # Comparaison par date : commit après le démarrage du serveur = nouvelle version
+        if date_str:
+            try:
+                from datetime import datetime, timezone
+                commit_time = datetime.fromisoformat(date_str.replace("Z", "+00:00")).timestamp()
+                if commit_time > START_TIME:
+                    return True, sha
+            except Exception:
+                pass
+        return False, sha
+    except Exception:
+        return False, ""
 
 
 def load_env_file():
@@ -657,6 +696,10 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(200, {"username": username})
             else:
                 self.send_json(401, {"error": "Non authentifié"})
+            return
+        if path == "/api/version":
+            updated, latest_sha = check_github_update()
+            self.send_json(200, {"deployed": DEPLOYED_COMMIT or None, "latest": latest_sha or None, "update_available": updated})
             return
         if path == "/api/state":
             username = session_user(self)

@@ -34,6 +34,23 @@
     if (logoutBtn) {
       logoutBtn.removeAttribute('hidden');
     }
+    var logoutFooter = getElement('auth-logout-footer');
+    if (logoutFooter) {
+      logoutFooter.removeAttribute('hidden');
+    }
+    checkVersion();
+  }
+
+  function checkVersion() {
+    fetch('/api/version', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (data && data.update_available) {
+          var banner = getElement('version-banner');
+          if (banner) banner.removeAttribute('hidden');
+        }
+      })
+      .catch(function () {});
   }
 
   function showLoginError(message) {
@@ -93,6 +110,10 @@
         if (logoutBtn) {
           logoutBtn.setAttribute('hidden', '');
         }
+        var logoutFooter = getElement('auth-logout-footer');
+        if (logoutFooter) {
+          logoutFooter.setAttribute('hidden', '');
+        }
       });
   }
 
@@ -148,6 +169,11 @@
     if (logoutBtn) {
       logoutBtn.addEventListener('click', function () { logout(); });
     }
+    var logoutFooter = getElement('auth-logout-footer');
+    if (logoutFooter) {
+      logoutFooter.addEventListener('click', function () { logout(); });
+    }
+    checkVersion();
     var toggleChange = getElement('auth-change-toggle');
     if (toggleChange) {
       toggleChange.addEventListener('click', function () {
