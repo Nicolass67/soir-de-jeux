@@ -10,7 +10,7 @@
   <header class="app-header">
     <h1>Soir de Jeux</h1>
     <p class="header-subtitle">Trouvez le jeu de société parfait pour ce soir, selon vos amis, votre temps et votre envie.</p>
-    <p class="header-favorites">Favoris : <span id="favorites-count">0</span></p>
+    <p>Favoris : <span id="favorites-count">0</span></p>
   </header>
 
   <div class="layout">
@@ -82,7 +82,7 @@
         </select>
       </div>
 
-      <div class="filter-actions">
+      <div>
         <button type="button" id="reset-filters" class="btn btn--ghost">Réinitialiser les filtres</button>
         <button type="button" id="random-pick" class="btn btn--primary">Jeu au hasard</button>
       </div>
@@ -97,23 +97,6 @@
       </div>
     </main>
   </div>
-
-  <template id="game-card-template">
-    <article class="game-card">
-      <h3 class="game-card-title"></h3>
-      <p class="game-card-description"></p>
-      <div class="game-card-badges">
-        <span class="badge badge--type"></span>
-        <span class="badge badge--theme"></span>
-      </div>
-      <div class="meta">
-        <span class="meta-item"></span>
-        <span class="meta-item"></span>
-        <span class="meta-item"></span>
-      </div>
-      <button type="button" class="favorite-btn" aria-label="Ajouter aux favoris">♡ Favori</button>
-    </article>
-  </template>
 
   <script src="assets/js/data.js"></script>
   <script src="assets/js/filters.js"></script>
