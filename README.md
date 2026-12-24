@@ -8,12 +8,11 @@ Lancez `python server.py`, puis ouvrez http://127.0.0.1:8000.
 
 Le code est sur GitHub : https://github.com/Nicolass67/soir-de-jeux
 
-Déploiement Render (gratuit, hors PC, URL permanente `https://soir-de-jeux.onrender.com`) :
-1. Crée un compte gratuit sur https://render.com (email + mot de passe).
-2. Dashboard → **New** → **Blueprint** → choisis le dépôt `soir-de-jeux` → Render lit
-   `render.yaml` (Docker, plan free) → **Apply**.
-3. Le service démarre sur `https://soir-de-jeux.onrender.com` avec les comptes
-   `demo` / `demo2026` et `vierge` / `vierge2026` (variables d'environnement du blueprint).
+Déployé le 24/12/2026 sur Render (plan gratuit, Docker, auto-deploy) :
+**https://soir-de-jeux.onrender.com** — service `srv-dcmlup68bjmc738n4ai0`.
+Comptes : `demo` / `demo2026` et `vierge` / `vierge2026` (variables d'environnement
+du service). Chaque push sur `master` redéploie automatiquement. Le plan gratuit se
+met en veille après inactivité ; la première visite réveille le service.
 
 Alternative sans cliquer : donne la clé API Render (Account Settings → API Key) et le
 service est créé par API. Le plan gratuit se met en veille après inactivité ; le
