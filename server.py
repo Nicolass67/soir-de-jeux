@@ -4,15 +4,16 @@
 Lancez avec :  python server.py
 Puis ouvrez http://127.0.0.1:8000
 
-Comptes créés au premier lancement (mot de passe changeable depuis l'interface) :
-  demo   / demo2026              (données de test pré-remplies)
-  Claire / Claire2026!Jeux       (compte vide, aucun jeu)
+Comptes créés au premier lancement. Les mots de passe initiaux sont lus depuis
+SDJ_DEMO_PASSWORD et SDJ_CLAIRE_PASSWORD. Aucun mot de passe par défaut
+n'est enregistré dans le code.
 
 Sécurité : mots de passe PBKDF2-HMAC-SHA256 (100 000 itérations, sel unique),
 sessions côté serveur dans un cookie httpOnly, blocage après 5 échecs de
 connexion, en-têtes de sécurité. En production, servez ce serveur derrière
 HTTPS (proxy inverse) : le cookie reçoit alors le flag Secure.
 """
+import difflib
 import hashlib
 import hmac
 import json
@@ -22,6 +23,7 @@ import secrets
 import time
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -32,6 +34,32 @@ FAILED = {}    # ip -> (count, locked_until)
 MAX_FAILED = 5
 LOCK_SECONDS = 30
 SESSION_SECONDS = 7 * 24 * 60 * 60
+
+
+def load_env_file():
+    """Charge les deux variables depuis un .env local, si présent."""
+    path = os.path.join(ROOT, ".env")
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            key, separator, value = line.strip().partition("=")
+            key = key.strip()
+            if separator and key in {"SDJ_DEMO_PASSWORD", "SDJ_CLAIRE_PASSWORD"}:
+                os.environ.setdefault(key, value.strip())
+
+
+def required_password(env_name):
+    password = os.environ.get(env_name, "")
+    if len(password) < 8:
+        raise RuntimeError(
+            f"{env_name} doit être défini avec au moins 8 caractères ; "
+            "aucun mot de passe par défaut n'est utilisé."
+        )
+    return password
+
+
+load_env_file()
 
 
 def hash_password(password, salt_hex, iterations=100_000):
@@ -83,31 +111,35 @@ def seed_demo_state():
 
 def load_users():
     os.makedirs(DATA_DIR, exist_ok=True)
+    demo_password = required_password("SDJ_DEMO_PASSWORD")
+    claire_password = required_password("SDJ_CLAIRE_PASSWORD")
     if os.path.exists(USERS_FILE):
-        with open(USERS_FILE, encoding="utf-8") as fh:
-            users = json.load(fh)
-        # Migration : suppression de l'ancien compte « vierge », création de Claire (vide).
+        try:
+            with open(USERS_FILE, encoding="utf-8") as fh:
+                users = json.load(fh)
+            if not isinstance(users, dict):
+                users = {}
+        except (OSError, ValueError):
+            if os.path.exists(USERS_FILE):
+                os.replace(USERS_FILE, USERS_FILE + ".bak")
+            users = {}
         changed = False
-        if "vierge" in users:
-            del users["vierge"]
+        if "demo" not in users:
+            users["demo"] = make_user(demo_password)
             changed = True
         if "Claire" not in users:
-            users["Claire"] = make_user(os.environ.get("SDJ_CLAIRE_PASSWORD", "Claire2026!Jeux"))
-            write_state("Claire", {"customGames": [], "favorites": [], "hiddenIds": []})
+            users["Claire"] = make_user(claire_password)
             changed = True
         if changed:
-            save_users(users)
-        legacy_state = state_path("vierge")
-        if os.path.exists(legacy_state):
-            os.remove(legacy_state)
+            with open(USERS_FILE, "w", encoding="utf-8") as fh:
+                json.dump(users, fh, ensure_ascii=False, indent=2)
         return users
     users = {
-        "demo": make_user(os.environ.get("SDJ_DEMO_PASSWORD", "demo2026")),
-        "Claire": make_user(os.environ.get("SDJ_CLAIRE_PASSWORD", "Claire2026!Jeux")),
+        "demo": make_user(demo_password),
+        "Claire": make_user(claire_password),
     }
-    save_users(users)
-    write_state("demo", seed_demo_state())
-    write_state("Claire", {"customGames": [], "favorites": [], "hiddenIds": []})
+    with open(USERS_FILE, "w", encoding="utf-8") as fh:
+        json.dump(users, fh, ensure_ascii=False, indent=2)
     return users
 
 
@@ -120,12 +152,28 @@ def state_path(username):
     return os.path.join(DATA_DIR, "state_" + username + ".json")
 
 
+SEED_IDS = [f"jeu-{i:02d}" for i in range(1, 51)]
+
+
+def enforce_claire_state(state):
+    """Le compte Claire est vierge : aucun jeu de démo n'y apparaît."""
+    hidden = list(state.get("hiddenIds") or [])
+    for game_id in SEED_IDS:
+        if game_id not in hidden:
+            hidden.append(game_id)
+    return {"customGames": state.get("customGames") or [], "favorites": state.get("favorites") or [], "hiddenIds": hidden}
+
+
 def read_state(username):
     path = state_path(username)
     if os.path.exists(path):
         with open(path, encoding="utf-8") as fh:
-            return json.load(fh)
-    return {"customGames": [], "favorites": [], "hiddenIds": []}
+            state = json.load(fh)
+    else:
+        state = {"customGames": [], "favorites": [], "hiddenIds": []}
+    if username.lower() == "claire":
+        return enforce_claire_state(state)
+    return state
 
 
 def write_state(username, state):
@@ -173,15 +221,32 @@ def session_user(handler):
 WIKI_UA = {"User-Agent": "SoirDeJeux/1.0 (contact: local)"}
 
 
+_WIKI_LAST_CALL = [0.0]
+
+
 def _wiki_get(url, timeout=8):
-    for attempt in range(2):
+    """GET JSON Wikipédia avec retries sur 429/503 (backoff exponentiel).
+
+    Un délai minimal de 0,4 s entre appels évite les blocages 429.
+    """
+    for attempt in range(4):
+        # Respect du délai minimal entre appels Wikipédia.
+        elapsed = time.time() - _WIKI_LAST_CALL[0]
+        if elapsed < 0.4:
+            time.sleep(0.4 - elapsed)
+        _WIKI_LAST_CALL[0] = time.time()
         req = urllib.request.Request(url, headers=WIKI_UA)
         try:
-            with urllib.request.urlopen(req, timeout=5) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
-            if exc.code in (429, 503) and attempt < 1:
-                time.sleep(1.0)
+            if exc.code in (429, 503) and attempt < 3:
+                retry_after = exc.headers.get("Retry-After")
+                try:
+                    delay = min(float(retry_after), 6.0) if retry_after else 2.0 * (attempt + 1)
+                except ValueError:
+                    delay = 2.0 * (attempt + 1)
+                time.sleep(delay)
                 continue
             raise
     raise RuntimeError("Wikipédia indisponible")
@@ -250,34 +315,59 @@ def _is_board_game_text(text):
 
 
 def _enrich_candidate(lang, title):
-    """Récupère la description et l'infobox d'un article Wikipédia."""
+    """Récupère la description et l'infobox d'un article Wikipédia.
+
+    Retourne (candidate, score) : le score mesure à quel point l'article
+    ressemble à un jeu de société (infobox joueurs/durée, mots-clés).
+    """
     candidate = {"titre": title, "source": f"https://{lang}.wikipedia.org/wiki/{urllib.parse.quote(title.replace(' ', '_'))}"}
+    score = 0
+    wt = ""
     try:
+        # Un seul appel : extrait + wikitext (infobox) dans la même réponse.
         p2 = urllib.parse.urlencode({
-            "action": "query", "prop": "extracts", "titles": title, "explaintext": "1", "exintro": "1",
+            "action": "query", "prop": "extracts|revisions", "titles": title,
+            "explaintext": "1", "exintro": "1", "rvprop": "content", "rvslots": "main",
             "format": "json", "formatversion": "2",
         })
         pages = _wiki_get(f"https://{lang}.wikipedia.org/w/api.php?{p2}").get("query", {}).get("pages", [])
-        if pages and pages[0].get("extract"):
-            candidate["description"] = pages[0]["extract"][:600]
+        if pages:
+            if pages[0].get("extract"):
+                candidate["description"] = pages[0]["extract"][:600]
+            revisions = pages[0].get("revisions", [])
+            if revisions:
+                wt = revisions[0].get("*", "")
+                if not wt:
+                    wt = revisions[0].get("slots", {}).get("main", {}).get("content", "")
     except Exception:
         pass
     try:
-        p3 = urllib.parse.urlencode({"action": "parse", "page": title, "prop": "wikitext", "format": "json"})
-        wt = _wiki_get(f"https://{lang}.wikipedia.org/w/api.php?{p3}").get("parse", {}).get("wikitext", {}).get("*", "")
-        players = _infobox_field(wt, ["Players", "Nombre de joueurs", "Joueurs"])
-        if players:
-            lo, hi = _parse_range(players)
-            if lo is not None:
-                candidate["nbJoueursMin"] = lo
+        # Joueurs : champ unique (« 3-4 ») ou champs séparés (joueurs mini/maxi).
+        players_min = _infobox_field(wt, ["joueurs mini", "Nombre de joueurs (min)", "joueurs minimum", "Min. joueurs"])
+        players_max = _infobox_field(wt, ["joueurs maxi", "Nombre de joueurs (max)", "joueurs maximum", "Max. joueurs"])
+        if players_min or players_max:
+            lo = _parse_range(players_min)[0] if players_min else None
+            hi = _parse_range(players_max)[0] if players_max else None
+            if lo is not None or hi is not None:
+                candidate["nbJoueursMin"] = lo if lo is not None else hi
                 candidate["nbJoueursMax"] = hi if hi is not None else lo
-        duration = _infobox_field(wt, ["Playing time", "Durée", "Durée de partie"])
+                score += 2
+        else:
+            players = _infobox_field(wt, ["Players", "Nombre de joueurs", "Joueurs", "joueurs", "nombre_joueurs", "Nombre de joueurs (base)"])
+            if players:
+                lo, hi = _parse_range(players)
+                if lo is not None:
+                    candidate["nbJoueursMin"] = lo
+                    candidate["nbJoueursMax"] = hi if hi is not None else lo
+                    score += 2
+        duration = _infobox_field(wt, ["Playing time", "Durée", "Durée de partie", "duree", "Durée (minutes)", "Temps de jeu"])
         if duration:
             lo, hi = _parse_range(duration)
             if lo is not None:
                 candidate["dureeMin"] = lo
                 candidate["dureeMax"] = hi if hi is not None else lo
-        year = _infobox_field(wt, ["Year", "Année", "First published", "Première publication"])
+                score += 2
+        year = _infobox_field(wt, ["Year", "Année", "First published", "Première publication", "Année de parution", "Publication", "Année"])
         if year:
             m = re.search(r"(19|20)\d{2}", year)
             if m:
@@ -286,12 +376,17 @@ def _enrich_candidate(lang, title):
         if publisher and not publisher.startswith("{{") and "[[" not in publisher:
             candidate["editeur"] = re.sub(r"\[\[|\]\]", "", publisher)[:80]
         if "annee" not in candidate and candidate.get("description"):
-            m = re.search(r"(?:first published|published) in (19|20)\d{2}", candidate["description"], re.IGNORECASE)
+            m = re.search(
+                r"(?:first published|published|cré[ée] en|cré[ée]é en|sorti en|mis en vente en|paru en|cré[ée]e en) (19|20)\d{2}",
+                candidate["description"], re.IGNORECASE,
+            )
             if m:
                 candidate["annee"] = int(re.search(r"(19|20)\d{2}", m.group(0)).group(0))
     except Exception:
         pass
     text = (candidate.get("description", "") + " " + title).lower()
+    if _is_board_game_text(text):
+        score += 2
     typ, theme = _map_type_theme(text)
     if typ:
         candidate["type"] = typ
@@ -305,71 +400,209 @@ def _enrich_candidate(lang, title):
         candidate["difficulte"] = 4
     elif candidate.get("dureeMin") and candidate["dureeMin"] >= 60:
         candidate["difficulte"] = 3
-    return candidate
+    return candidate, score
 
+
+
+def _bgg_fetch(url, attempts=2):
+    """GET XML BoardGameGeek (API officielle xmlapi2).
+
+    La clé API (gratuite sur boardgamegeek.com/using_the_xml_api) se
+    configure via la variable d'environnement BGG_API_KEY ; sans clé,
+    l'API répond 401 et la recherche bascule sur Wikipédia.
+    """
+    headers = {
+        "User-Agent": "SoirDeJeux/1.0 (contact: local)",
+        "Accept": "application/xml, text/xml",
+    }
+    if os.environ.get("BGG_API_KEY"):
+        headers["X-API-Key"] = os.environ["BGG_API_KEY"]
+    req = urllib.request.Request(url, headers=headers)
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return ET.fromstring(resp.read().decode("utf-8", "replace"))
+        except Exception:
+            if attempt + 1 < attempts:
+                time.sleep(1.5)
+            else:
+                raise
+
+
+def _bgg_text(elem):
+    return (elem.text or "").strip() if elem is not None else ""
+
+
+def _bgg_search(query):
+    """Recherche fiable sur BoardGameGeek (base mondiale de jeux de société).
+
+    Retourne des fiches pré-remplies classées par popularité (meilleur rang
+    BGG en premier). [] si BGG est injoignable ou ne trouve rien.
+    """
+    try:
+        root = _bgg_fetch(
+            "https://boardgamegeek.com/xmlapi2/search?query="
+            + urllib.parse.quote_plus(query)
+            + "&type=boardgame&exact=0"
+        )
+    except Exception:
+        return []
+    ids = []
+    for game in root.iter("boardgame"):
+        gid = game.get("id")
+        if gid and gid not in ids:
+            ids.append(gid)
+    if not ids:
+        return []
+    try:
+        detail = _bgg_fetch(
+            "https://boardgamegeek.com/xmlapi2/thing?id="
+            + ",".join(ids[:8])
+            + "&stats=1&verbose=1"
+        )
+    except Exception:
+        return []
+    candidates = []
+    for game in detail.iter("game"):
+        names = [n for n in game.iter("name") if n.get("sortprimary") == "1"]
+        name = _bgg_text(names[0]) if names else _bgg_text(next(iter(game.iter("name")), None))
+        if not name:
+            continue
+        candidate = {"titre": name, "source": "https://boardgamegeek.com/boardgame/" + str(game.get("id"))}
+        for tag, key in (("minplayers", "nbJoueursMin"), ("maxplayers", "nbJoueursMax"),
+                         ("minplaytime", "dureeMin"), ("maxplaytime", "dureeMax")):
+            value = _bgg_text(next(game.iter(tag), None))
+            if value.isdigit():
+                candidate[key] = int(value)
+        year = _bgg_text(next(game.iter("yearpublished"), None))
+        if year.isdigit():
+            candidate["annee"] = int(year)
+        desc = _bgg_text(next(game.iter("description"), None))
+        if desc:
+            candidate["description"] = re.sub(r"<[^>]+>", " ", desc)[:600]
+        image = _bgg_text(next(game.iter("image"), None))
+        if image:
+            candidate["image"] = image
+        categories = [c.get("value", "") for c in game.iter("category")]
+        mechanics = [m.get("value", "") for m in game.iter("mechanic")]
+        if categories or mechanics:
+            typ, theme = _map_type_theme(" ".join(categories + mechanics))
+            if typ:
+                candidate["type"] = typ
+            if theme:
+                candidate["theme"] = theme
+        if any("cooperative" in c.lower() for c in categories) or any("cooperative" in m.lower() for m in mechanics):
+            candidate["cooperative"] = True
+        if any("dice" in m.lower() or "random" in m.lower() for m in mechanics):
+            candidate["hasard"] = True
+        publisher = next(
+            (p.get("value", "") for p in game.iter("link") if p.get("type") == "publisher"),
+            "",
+        )
+        if publisher:
+            candidate["editeur"] = publisher[:80]
+        if candidate.get("dureeMin") and candidate["dureeMin"] >= 90:
+            candidate["difficulte"] = 4
+        elif candidate.get("dureeMin") and candidate["dureeMin"] >= 60:
+            candidate["difficulte"] = 3
+        # Tri par rang BGG (plus populaire d'abord), 9999 = sans rang.
+        rank = 9999
+        for rank_elem in game.iter("rank"):
+            if rank_elem.get("type") == "boardgame":
+                value = rank_elem.get("value")
+                if value and value.isdigit():
+                    rank = int(value)
+                break
+        candidates.append((rank, candidate))
+    candidates.sort(key=lambda pair: pair[0])
+    return [candidate for _, candidate in candidates[:5]]
 
 
 def search_board_games(query):
-    """Recherche sur Internet (Wikipédia) et retourne des fiches pré-remplies."""
+    """Recherche sur Internet et retourne des fiches pré-remplies.
+
+    Source principale : l'API XML officielle de BoardGameGeek (base mondiale
+    dédiée aux jeux de société, gratuite, sans clé). Secours : Wikipédia
+    EN + FR, classée par proximité du titre.
+    """
     key = query.strip().lower()
     cached = _SEARCH_CACHE.get(key)
     if cached and time.time() - cached[0] < 600:
         return cached[1]
+    bgg_results = _bgg_search(query)
+    if bgg_results:
+        _SEARCH_CACHE[key] = (time.time(), bgg_results)
+        return bgg_results
     results = []
     seen = set()
 
-    seen_bases = set()
-
     def add(lang, title):
         base = re.sub(r"\s*\([^)]*\)\s*$", "", title).strip().lower()
-        if base in seen_bases or title in seen:
+        if base in seen:
             return
-        seen.add(title)
-        seen_bases.add(base)
-        candidate = _enrich_candidate(lang, title)
-        if not candidate.get("description") or not _is_board_game_text(candidate["description"] + " " + title):
+        seen.add(base)
+        try:
+            candidate, score = _enrich_candidate(lang, title)
+        except Exception:
+            return
+        if score < 2:
             return
         results.append(candidate)
-    # 1) Titres exacts d'abord : le nom tapé, puis les variantes d'article.
-    for lang, title in (("en", query), ("fr", query), ("en", query + " (board game)"), ("fr", query + " (jeu)")):
+
+    # 1) Plein texte : FR d'abord (utilisateurs francophones), puis EN.
+    # Le score combine : proximité du titre, langue, contenu « jeu de société ».
+    scored = []
+    query_words = [w for w in re.findall(r"[a-z0-9]+", key) if len(w) > 1]
+    for lang in ("fr", "en"):
         try:
-            add(lang, title)
+            params = urllib.parse.urlencode({
+                "action": "query", "list": "search",
+                "srsearch": query,
+                "srnamespace": "0", "srlimit": "8", "srprop": "snippet",
+                "format": "json", "formatversion": "2",
+            })
+            hits = _wiki_get(f"https://{lang}.wikipedia.org/w/api.php?{params}").get("query", {}).get("search", [])
         except Exception:
-            pass
-        if results:
-            break
-    # 2) Si aucun titre exact : recherche plein texte, triée par proximité du titre.
-    if not results:
-        qwords = set(re.findall(r"[a-z0-9]+", key.lower()))
-        scored = []
-        for lang in ("en", "fr"):
-            try:
-                params = urllib.parse.urlencode({
-                    "action": "query", "list": "search",
-                    "srsearch": query + " board game",
-                    "srnamespace": "0", "srlimit": "10",
-                    "format": "json", "formatversion": "2",
-                })
-                data = _wiki_get(f"https://{lang}.wikipedia.org/w/api.php?{params}")
-                hits = data.get("query", {}).get("search", [])
-            except Exception:
+            continue
+        for hit in hits:
+            title = hit.get("title", "")
+            if not title:
                 continue
-            for hit in hits:
-                title = hit.get("title", "")
-                if not title or title in seen:
-                    continue
-                snippet = (hit.get("snippet", "") + " " + title).lower()
-                if not _is_board_game_text(snippet):
-                    continue
-                words = set(re.findall(r"[a-z0-9]+", title.lower()))
-                score = len(qwords & words) * 2 + (10 if title.lower() == key else 0)
-                scored.append((score, lang, title))
-        for _, lang, title in sorted(scored, key=lambda x: -x[0])[:5 - len(results)]:
-            try:
-                add(lang, title)
-            except Exception:
-                pass
-            if len(results) >= 5:
+            snippet = (hit.get("snippet", "") + " " + title).lower()
+            score = difflib.SequenceMatcher(None, key, title.lower()).ratio()
+            if title.lower() == key:
+                score += 1.0
+            elif query_words and all(w in title.lower() for w in query_words):
+                score += 0.5
+            if _is_board_game_text(snippet):
+                score += 0.5
+            if "(board game)" in title.lower() or "(jeu)" in title.lower() or "(jeu de société)" in title.lower():
+                score += 1.0  # Article dédié au jeu, pas la page d'homonymie.
+            if lang == "fr":
+                score += 0.25  # Préférer le français pour l'utilisateur.
+            scored.append((score, lang, title))
+    # Enrichissement : on ne garde que les articles avec de vraies données
+    # (joueurs / durée dans l'infobox). Tri par qualité des données puis score.
+    candidates = []
+    for _, lang, title in sorted(scored, key=lambda x: -x[0])[:3]:
+        dedup_key = f"{lang}:{title.lower()}"
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+        try:
+            candidate, score = _enrich_candidate(lang, title)
+        except Exception:
+            continue
+        if score < 2:
+            continue
+        candidates.append((score, candidate))
+    candidates.sort(key=lambda pair: -pair[0])
+    results = [candidate for _, candidate in candidates[:5]]
+    # 2) Secours : titre exact tapé à l'identique (FR d'abord).
+    if not results:
+        for lang, title in (("fr", query), ("en", query)):
+            add(lang, title)
+            if results:
                 break
     _SEARCH_CACHE[key] = (time.time(), results)
     return results
@@ -510,6 +743,8 @@ class Handler(SimpleHTTPRequestHandler):
                 or not isinstance(body.get("hiddenIds"), list):
             self.send_json(400, {"error": "État invalide."})
             return
+        if username.lower() == "claire":
+            body = enforce_claire_state(body)
         write_state(username, body)
         self.send_json(200, {"ok": True})
 

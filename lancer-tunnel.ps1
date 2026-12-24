@@ -35,7 +35,7 @@ for ($i = 0; $i -lt 40; $i++) {
 if ($url) {
     Write-Host ''
     Write-Host "Site en ligne : $url" -ForegroundColor Green
-    Write-Host 'Comptes : demo / demo2026  et  Claire / Claire2026!Jeux'
+    Write-Host 'Comptes : demo et Claire ; mots de passe définis par les variables d’environnement.'
     Write-Host 'Laisse cette fenetre ouverte ; Ctrl+C ferme le tunnel.'
     Start-Process $url
 } else {

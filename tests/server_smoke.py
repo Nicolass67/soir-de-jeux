@@ -26,21 +26,30 @@ def request(method, path, data=None, opener=None):
 
 
 def main():
+    demo_password = os.environ.get("SDJ_DEMO_PASSWORD", "")
+    claire_password = os.environ.get("SDJ_CLAIRE_PASSWORD", "")
+    if len(demo_password) < 8 or len(claire_password) < 8:
+        raise RuntimeError(
+            "SDJ_DEMO_PASSWORD et SDJ_CLAIRE_PASSWORD doivent être définis "
+            "avec au moins 8 caractères."
+        )
     server = subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py")], cwd=ROOT)
     time.sleep(1.5)
     try:
         demo = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-        status, body = request("POST", "/api/login", {"username": "demo", "password": "demo2026"}, demo)
+        status, body = request("POST", "/api/login", {"username": "demo", "password": demo_password}, demo)
         assert status == 200 and body["username"] == "demo", (status, body)
         status, state = request("GET", "/api/state", None, demo)
         assert status == 200 and len(state["customGames"]) == 2, state
         assert len(state["favorites"]) == 3 and state["hiddenIds"] == ["jeu-50"], state
 
         claire = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-        status, body = request("POST", "/api/login", {"username": "Claire", "password": "Claire2026!Jeux"}, claire)
+        status, body = request("POST", "/api/login", {"username": "Claire", "password": claire_password}, claire)
         assert status == 200, (status, body)
         status, state = request("GET", "/api/state", None, claire)
-        assert state == {"customGames": [], "favorites": [], "hiddenIds": []}, state
+        # Compte vierge : aucun jeu ajouté, mais les 50 jeux de démo sont masqués.
+        assert state["customGames"] == [] and state["favorites"] == [], state
+        assert len(state["hiddenIds"]) == 50 and state["hiddenIds"][0] == "jeu-01", state
 
         anon = urllib.request.build_opener()
         status, _ = request("GET", "/api/state", None, anon)
@@ -48,9 +57,9 @@ def main():
 
         bad = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         for _ in range(5):
-            status, _ = request("POST", "/api/login", {"username": "demo", "password": "mauvais"}, bad)
+            status, _ = request("POST", "/api/login", {"username": "demo", "password": ""}, bad)
             assert status == 401, status
-        status, _ = request("POST", "/api/login", {"username": "demo", "password": "demo2026"}, bad)
+        status, _ = request("POST", "/api/login", {"username": "demo", "password": demo_password}, bad)
         assert status == 429, status
         print("server smoke OK")
     finally:

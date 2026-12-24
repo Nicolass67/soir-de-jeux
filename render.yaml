@@ -5,6 +5,10 @@ services:
     plan: free
     envVars:
       - key: SDJ_DEMO_PASSWORD
-        value: demo2026
+        value: "${SDJ_DEMO_PASSWORD}"
       - key: SDJ_CLAIRE_PASSWORD
-        value: Claire2026!Jeux
+        value: "${SDJ_CLAIRE_PASSWORD}"
+      # Clé API BoardGameGeek (gratuite, à demander sur boardgamegeek.com/using_the_xml_api).
+      # Sans elle, la recherche en ligne bascule sur Wikipédia.
+      - key: BGG_API_KEY
+        value: ""
