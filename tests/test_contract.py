@@ -365,6 +365,11 @@ class TestCustomGames(unittest.TestCase):
         self.assertIn('id="add-game-form"', self.html)
         self.assertIn("addEventListener('submit'", self.app_js)
 
+    def test_web_search_prefills_form(self):
+        self.assertIn('id="web-search-input"', self.html)
+        self.assertIn('/api/search', self.app_js)
+        self.assertIn('prefillFromWeb', self.app_js)
+
 
 if __name__ == "__main__":
     unittest.main()

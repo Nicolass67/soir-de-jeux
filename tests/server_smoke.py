@@ -36,10 +36,10 @@ def main():
         assert status == 200 and len(state["customGames"]) == 2, state
         assert len(state["favorites"]) == 3 and state["hiddenIds"] == ["jeu-50"], state
 
-        vierge = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-        status, body = request("POST", "/api/login", {"username": "vierge", "password": "vierge2026"}, vierge)
+        claire = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        status, body = request("POST", "/api/login", {"username": "Claire", "password": "Claire2026!Jeux"}, claire)
         assert status == 200, (status, body)
-        status, state = request("GET", "/api/state", None, vierge)
+        status, state = request("GET", "/api/state", None, claire)
         assert state == {"customGames": [], "favorites": [], "hiddenIds": []}, state
 
         anon = urllib.request.build_opener()

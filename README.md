@@ -10,7 +10,7 @@ Le code est sur GitHub : https://github.com/Nicolass67/soir-de-jeux
 
 Déployé le 24/12/2026 sur Render (plan gratuit, Docker, auto-deploy) :
 **https://soir-de-jeux.onrender.com** — service `srv-dcmlup68bjmc738n4ai0`.
-Comptes : `demo` / `demo2026` et `vierge` / `vierge2026` (variables d'environnement
+Comptes : `demo` / `demo2026` et `Claire` / `Claire2026!Jeux` (variables d'environnement
 du service). Chaque push sur `master` redéploie automatiquement. Le plan gratuit se
 met en veille après inactivité ; la première visite réveille le service.
 
@@ -31,7 +31,7 @@ par la version installée (erreur « unknown version '3' »).
 Deux comptes, chacun avec ses propres données (jeux ajoutés, favoris, suppressions) :
 
 - `demo` / `demo2026` — compte de test pré-rempli (2 jeux personnels, 3 favoris, 1 suppression).
-- `vierge` / `vierge2026` — compte vierge, aucune donnée.
+- `Claire` / `Claire2026!Jeux` — compte Claire (vide), aucune donnée.
 
 Sécurité réelle côté serveur : mots de passe PBKDF2-HMAC-SHA256 (100 000 itérations,
 sel unique), sessions stockées côté serveur dans un cookie `httpOnly`, blocage après

@@ -288,6 +288,14 @@
     favoriteBtn.setAttribute('data-id', game.id);
     foot.appendChild(favoriteBtn);
 
+    var editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'edit-btn';
+    editBtn.setAttribute('aria-label', 'Modifier ' + (game.titre || 'ce jeu'));
+    editBtn.textContent = 'Modifier';
+    editBtn.setAttribute('data-id', game.id);
+    foot.appendChild(editBtn);
+
     var deleteBtn = document.createElement('button');
     deleteBtn.type = 'button';
     deleteBtn.className = 'delete-btn';
@@ -461,35 +469,25 @@
     }
   }
 
+  var editingId = null;
+
   function validateCustomGame(values) {
-    if (!values.titre) {
-      return 'Le titre est requis.';
-    }
-    if (!values.description) {
-      return 'La description est requise.';
-    }
-    if (values.nbJoueursMin === null || values.nbJoueursMin < 1) {
+    if (values.nbJoueursMin < 1) {
       return 'Le nombre minimum de joueurs doit être d’au moins 1.';
     }
-    if (values.nbJoueursMax === null || values.nbJoueursMax < values.nbJoueursMin) {
+    if (values.nbJoueursMax < values.nbJoueursMin) {
       return 'Le nombre maximum de joueurs doit être supérieur ou égal au minimum.';
     }
-    if (values.ageMin === null || values.ageMin < 0) {
-      return 'L’âge minimum doit être renseigné (0 ou plus).';
+    if (values.ageMin < 0) {
+      return 'L’âge minimum doit être de 0 ou plus.';
     }
-    if (values.dureeMin === null || values.dureeMin < 1) {
+    if (values.dureeMin < 1) {
       return 'La durée minimale doit être d’au moins 1 minute.';
     }
-    if (values.dureeMax === null || values.dureeMax < values.dureeMin) {
+    if (values.dureeMax < values.dureeMin) {
       return 'La durée maximale doit être supérieure ou égale à la durée minimale.';
     }
-    if (TYPES.indexOf(values.type) === -1) {
-      return 'Choisissez un type de jeu.';
-    }
-    if (THEMES.indexOf(values.theme) === -1) {
-      return 'Choisissez un thème.';
-    }
-    if (values.difficulte === null || values.difficulte < 1 || values.difficulte > 5) {
+    if (values.difficulte < 1 || values.difficulte > 5) {
       return 'La difficulté doit être comprise entre 1 et 5.';
     }
     if (values.noteMoyenne < 0 || values.noteMoyenne > 5) {
@@ -506,18 +504,18 @@
 
   function addGame() {
     var values = {
-      titre: fieldValue('game-titre'),
-      description: fieldValue('game-description'),
+      titre: fieldValue('game-titre') || 'Jeu sans titre',
+      description: fieldValue('game-description') || 'Aucune description.',
       editeur: fieldValue('game-editeur') || 'Mes jeux',
-      nbJoueursMin: fieldInteger('game-joueurs-min', null),
-      nbJoueursMax: fieldInteger('game-joueurs-max', null),
-      ageMin: fieldInteger('game-age-min', null),
-      dureeMin: fieldInteger('game-duree-min', null),
-      dureeMax: fieldInteger('game-duree-max', null),
+      nbJoueursMin: fieldInteger('game-joueurs-min', 2),
+      nbJoueursMax: fieldInteger('game-joueurs-max', 4),
+      ageMin: fieldInteger('game-age-min', 6),
+      dureeMin: fieldInteger('game-duree-min', 30),
+      dureeMax: fieldInteger('game-duree-max', 60),
       annee: fieldInteger('game-annee', new Date().getFullYear()),
-      type: fieldValue('game-type'),
-      theme: fieldValue('game-theme'),
-      difficulte: fieldInteger('game-difficulte', null),
+      type: fieldValue('game-type') || 'Familial',
+      theme: fieldValue('game-theme') || 'Aventure',
+      difficulte: fieldInteger('game-difficulte', 3),
       noteMoyenne: fieldNumber('game-note', 4.0),
       popularite: fieldInteger('game-popularite', 50),
       cooperative: !!getElement('game-cooperative') && getElement('game-cooperative').checked,
@@ -531,7 +529,7 @@
     }
 
     var game = {
-      id: 'perso-' + Date.now().toString(36),
+      id: editingId && isCustomGame(editingId) ? editingId : 'perso-' + Date.now().toString(36),
       titre: values.titre,
       description: values.description,
       nbJoueursMin: values.nbJoueursMin,
@@ -551,16 +549,100 @@
     };
 
     var customGames = loadCustomGames();
-    customGames.push(game);
+    if (editingId && isCustomGame(editingId)) {
+      for (var i = 0; i < customGames.length; i++) {
+        if (customGames[i].id === editingId) {
+          customGames[i] = game;
+        }
+      }
+    } else {
+      if (editingId) {
+        var hidden = loadHiddenIds();
+        if (hidden.indexOf(editingId) === -1) {
+          hidden.push(editingId);
+          saveHiddenIds(hidden);
+        }
+      }
+      customGames.push(game);
+    }
     saveCustomGames(customGames);
     pushStateToServer();
-    showFormMessage('success', '« ' + game.titre + ' » a été ajouté à votre collection.');
+    showFormMessage('success', '« ' + game.titre + ' » a été mis à jour.');
     var form = getElement('add-game-form');
     if (form) {
       form.reset();
     }
+    cancelEdit();
     render();
     return game;
+  }
+
+  function setField(id, value) {
+    var el = getElement(id);
+    if (el) {
+      el.value = value === undefined || value === null ? '' : value;
+    }
+  }
+
+  function startEdit(id) {
+    var game = null;
+    var all = getAllGames();
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].id === id) {
+        game = all[i];
+      }
+    }
+    if (!game) {
+      return;
+    }
+    editingId = id;
+    setField('game-titre', game.titre);
+    setField('game-description', game.description);
+    setField('game-editeur', game.editeur);
+    setField('game-joueurs-min', game.nbJoueursMin);
+    setField('game-joueurs-max', game.nbJoueursMax);
+    setField('game-age-min', game.ageMin);
+    setField('game-duree-min', game.dureeMin);
+    setField('game-duree-max', game.dureeMax);
+    setField('game-annee', game.annee);
+    setField('game-type', game.type);
+    setField('game-theme', game.theme);
+    setField('game-difficulte', game.difficulte);
+    setField('game-note', game.noteMoyenne);
+    setField('game-popularite', game.popularite);
+    var coop = getElement('game-cooperative');
+    if (coop) { coop.checked = !!game.cooperative; }
+    var hasard = getElement('game-hasard');
+    if (hasard) { hasard.checked = !!game.hasard; }
+    var banner = getElement('edit-banner');
+    if (banner) {
+      banner.removeAttribute('hidden');
+      var label = getElement('edit-banner-title');
+      if (label) {
+        label.textContent = 'Modification de « ' + (game.titre || '') + ' »';
+      }
+    }
+    var submit = getElement('add-game-submit');
+    if (submit) {
+      submit.textContent = 'Enregistrer les modifications';
+    }
+    showView('add');
+    var titreEl = getElement('game-titre');
+    if (titreEl) {
+      titreEl.focus();
+    }
+  }
+
+  function cancelEdit() {
+    editingId = null;
+    var banner = getElement('edit-banner');
+    if (banner) {
+      banner.setAttribute('hidden', '');
+    }
+    var submit = getElement('add-game-submit');
+    if (submit) {
+      submit.textContent = 'Ajouter le jeu';
+    }
   }
 
   function deleteCustomGame(id) {
@@ -635,26 +717,29 @@
   /* ---------- Questionnaire guidé ---------- */
 
   var QUIZ_QUESTIONS = [
-    { key: 'joueurs', question: 'Combien de joueurs serez-vous ?', options: [
+    { key: 'joueurs', question: 'Combien de joueurs serez-vous autour de la table ?', help: 'Le nombre exact. Un jeu à 2 joueurs ne convient pas à 5 personnes, et inversement.', options: [
       { label: '2 joueurs', value: 2 }, { label: '3 joueurs', value: 3 },
-      { label: '4 joueurs', value: 4 }, { label: '5 joueurs et plus', value: 5 } ] },
-    { key: 'age', question: 'Quel âge a le plus jeune joueur ?', options: [
-      { label: '6 à 9 ans', value: 8 }, { label: '10 à 12 ans', value: 11 },
-      { label: '13 ans et plus', value: 13 }, { label: '18 ans et plus', value: 18 } ] },
-    { key: 'dureeMax', question: 'Combien de temps pour la partie ?', options: [
-      { label: 'Moins de 30 minutes', value: 30 }, { label: 'Environ 1 heure', value: 60 },
-      { label: '1 h 30 maximum', value: 90 }, { label: '2 heures et plus', value: 120 } ] },
-    { key: 'types', question: 'Quel type de jeu vous attire ?', options: [
+      { label: '4 joueurs', value: 4 }, { label: '5 joueurs', value: 5 },
+      { label: '6 joueurs', value: 6 }, { label: '7 joueurs et plus', value: 7 } ] },
+    { key: 'age', question: 'Quel est l’âge du joueur le plus jeune ?', help: 'C’est le plus jeune qui compte : le jeu doit être accessible à son âge, même s’il y a des adultes.', options: [
+      { label: '5 ans', value: 5 }, { label: '7 ans', value: 7 },
+      { label: '9 ans', value: 9 }, { label: '12 ans', value: 12 },
+      { label: '14 ans', value: 14 }, { label: '18 ans', value: 18 } ] },
+    { key: 'dureeMax', question: 'Quelle est la durée maximale de la partie ?', help: 'Le temps dont vous disposez. Un jeu de 90 minutes ne convient pas si vous avez 30 minutes devant vous.', options: [
+      { label: '30 minutes maximum', value: 30 }, { label: '45 minutes maximum', value: 45 },
+      { label: '1 heure maximum', value: 60 }, { label: '1 h 30 maximum', value: 90 },
+      { label: '2 heures maximum', value: 120 } ] },
+    { key: 'types', question: 'Quel type de jeu vous attire le plus ?', help: 'Un seul choix suffit. Vous pouvez aussi passer la question si vous n’avez pas d’envie précise.', options: [
       { label: 'Stratégie', value: ['Stratégie'] }, { label: 'Familial', value: ['Familial'] },
       { label: 'Abstrait', value: ['Abstrait'] }, { label: 'Ambiance', value: ['Ambiance'] },
       { label: 'Coopératif', value: ['Coopératif'] }, { label: 'Bluff', value: ['Bluff'] } ] },
-    { key: 'themes', question: 'Quel univers préférez-vous ?', options: [
+    { key: 'themes', question: 'Quel univers préférez-vous ?', help: 'Le décor du jeu, pas son type : fantastique, science-fiction, histoire, animaux…', options: [
       { label: 'Fantastique', value: ['Fantastique'] }, { label: 'Science-fiction', value: ['Science-fiction'] },
       { label: 'Historique', value: ['Historique'] }, { label: 'Animaux', value: ['Animaux'] },
       { label: 'Aventure', value: ['Aventure'] }, { label: 'Abstrait', value: ['Abstrait'] } ] },
-    { key: 'difficulteMax', question: 'Quelle difficulté ?', options: [
-      { label: 'Facile (1 à 2)', value: 2 }, { label: 'Moyenne (3)', value: 3 },
-      { label: 'Difficile (4 à 5)', value: 5 } ] }
+    { key: 'difficulteMax', question: 'Quelle difficulté maximale acceptez-vous ?', help: 'La difficulté est notée de 1 (très facile) à 5 (expert). Tout jeu plus difficile que votre choix sera écarté.', options: [
+      { label: 'Facile — jusqu’à 2', value: 2 }, { label: 'Moyenne — jusqu’à 3', value: 3 },
+      { label: 'Difficile — jusqu’à 4', value: 4 }, { label: 'Expert — jusqu’à 5', value: 5 } ] }
   ];
 
   var quizState = { step: 0, answers: {}, shownIds: [] };
@@ -677,10 +762,19 @@
       return;
     }
     stepEl.removeAttribute('hidden');
-    getElement('quiz-idle').setAttribute('hidden', '');
-    getElement('quiz-results').setAttribute('hidden', '');
     progress.removeAttribute('hidden');
+    var idleEl = getElement('quiz-idle');
+    if (idleEl) { idleEl.setAttribute('hidden', ''); }
     questionEl.textContent = question.question;
+    var helpEl = getElement('quiz-help');
+    if (helpEl) {
+      helpEl.textContent = question.help || '';
+      if (question.help) {
+        helpEl.removeAttribute('hidden');
+      } else {
+        helpEl.setAttribute('hidden', '');
+      }
+    }
     var fill = getElement('quiz-progress-fill');
     if (fill) {
       fill.style.width = Math.round(((quizState.step + 1) / QUIZ_QUESTIONS.length) * 100) + '%';
@@ -722,6 +816,17 @@
     }
   }
 
+  function quizIsPerfect(g) {
+    if (quizState.answers.joueurs !== undefined
+      && !(g.nbJoueursMin <= quizState.answers.joueurs && quizState.answers.joueurs <= g.nbJoueursMax)) { return false; }
+    if (quizState.answers.age !== undefined && !(g.ageMin <= quizState.answers.age)) { return false; }
+    if (quizState.answers.dureeMax !== undefined && !(g.dureeMax <= quizState.answers.dureeMax)) { return false; }
+    if (quizState.answers.types && quizState.answers.types.indexOf(g.type) === -1) { return false; }
+    if (quizState.answers.themes && quizState.answers.themes.indexOf(g.theme) === -1) { return false; }
+    if (quizState.answers.difficulteMax !== undefined && !(g.difficulte <= quizState.answers.difficulteMax)) { return false; }
+    return true;
+  }
+
   function quizShowResults() {
     var grid = getElement('quiz-results-grid');
     var resultsEl = getElement('quiz-results');
@@ -732,39 +837,63 @@
     }
     stepEl.setAttribute('hidden', '');
     progress.setAttribute('hidden', '');
+    var idleEl = getElement('quiz-idle');
+    if (idleEl) { idleEl.setAttribute('hidden', ''); }
     var ranked = window.GameFilters && window.GameFilters.recommendGames
       ? window.GameFilters.recommendGames(getAllGames(), quizState.answers, [])
       : getAllGames().slice();
-    var perfect = 0;
+    var perfectTotal = 0;
     for (var i = 0; i < ranked.length; i++) {
-      var g = ranked[i];
-      var ok = true;
-      if (quizState.answers.joueurs !== undefined
-        && !(g.nbJoueursMin <= quizState.answers.joueurs && quizState.answers.joueurs <= g.nbJoueursMax)) { ok = false; }
-      if (quizState.answers.age !== undefined && !(g.ageMin <= quizState.answers.age)) { ok = false; }
-      if (quizState.answers.dureeMax !== undefined && !(g.dureeMax <= quizState.answers.dureeMax)) { ok = false; }
-      if (quizState.answers.types && !(quizState.answers.types.indexOf(g.type) !== -1)) { ok = false; }
-      if (quizState.answers.themes && !(quizState.answers.themes.indexOf(g.theme) !== -1)) { ok = false; }
-      if (quizState.answers.difficulteMax !== undefined && !(g.difficulte <= quizState.answers.difficulteMax)) { ok = false; }
-      if (ok) { perfect++; }
+      if (quizIsPerfect(ranked[i])) { perfectTotal++; }
     }
     var picked = ranked.slice(0, 3);
     quizState.shownIds = picked.map(function (g) { return g.id; });
     grid.innerHTML = '';
     var favorites = loadFavorites();
     for (var j = 0; j < picked.length; j++) {
-      grid.appendChild(createCard(picked[j], favorites));
+      var card = createCard(picked[j], favorites);
+      var isPerfect = quizIsPerfect(picked[j]);
+      card.classList.add(isPerfect ? 'game-card--perfect' : 'game-card--close');
+      var badges = card.querySelector('.game-card__badges');
+      if (badges) {
+        var badge = document.createElement('span');
+        badge.className = 'match-badge' + (isPerfect ? ' match-badge--perfect' : ' match-badge--close');
+        badge.textContent = isPerfect ? 'Correspondance parfaite' : 'Le plus proche';
+        badges.appendChild(badge);
+      }
+      grid.appendChild(card);
     }
     resultsEl.removeAttribute('hidden');
     var title = getElement('quiz-results-title');
     if (title) {
-      title.textContent = perfect >= 3 ? 'Trois jeux, trois excellentes idées' : 'Les trois jeux les plus proches';
+      title.textContent = perfectTotal >= 3 ? 'Trois jeux, trois excellentes idées' : 'Les trois jeux les plus proches';
     }
     var sub = getElement('quiz-results-sub');
     if (sub) {
-      sub.textContent = perfect >= 3
+      sub.textContent = perfectTotal >= 3
         ? 'Ils correspondent à toutes vos réponses. Le Reroll propose trois autres.'
-        : 'Moins de trois correspondances parfaites : voici les plus proches. Le Reroll propose trois autres.';
+        : 'Moins de trois jeux correspondent à toutes vos réponses : ceux ci-dessous sont les plus proches. Le Reroll propose trois autres.';
+    }
+    var note = getElement('quiz-results-note');
+    if (note) {
+      if (perfectTotal >= 3) {
+        note.textContent = 'Ces jeux respectent toutes vos réponses. Le Reroll propose trois autres jeux parmi les correspondances parfaites.';
+      } else {
+        note.textContent = 'Moins de trois jeux respectaient toutes vos réponses : les jeux ci-dessous sont les plus proches. Le badge « Le plus proche » indique qu’un critère a été assoupli. Le Reroll propose trois autres jeux.';
+      }
+      note.removeAttribute('hidden');
+    }
+    var recap = getElement('quiz-recap');
+    if (recap) {
+      var parts = [];
+      if (quizState.answers.joueurs !== undefined) { parts.push(quizState.answers.joueurs + ' joueurs'); }
+      if (quizState.answers.age !== undefined) { parts.push('plus jeune : ' + quizState.answers.age + ' ans'); }
+      if (quizState.answers.dureeMax !== undefined) { parts.push('durée max : ' + quizState.answers.dureeMax + ' min'); }
+      if (quizState.answers.types) { parts.push('type : ' + quizState.answers.types.join(', ')); }
+      if (quizState.answers.themes) { parts.push('univers : ' + quizState.answers.themes.join(', ')); }
+      if (quizState.answers.difficulteMax !== undefined) { parts.push('difficulté max : ' + quizState.answers.difficulteMax + '/5'); }
+      recap.textContent = parts.length ? 'Vos critères : ' + parts.join(' · ') : 'Aucun critère renseigné : les jeux les plus populaires.';
+      recap.removeAttribute('hidden');
     }
   }
 
@@ -784,7 +913,17 @@
     grid.innerHTML = '';
     var favorites = loadFavorites();
     for (var i = 0; i < picked.length; i++) {
-      grid.appendChild(createCard(picked[i], favorites));
+      var card = createCard(picked[i], favorites);
+      var isPerfect = quizIsPerfect(picked[i]);
+      card.classList.add(isPerfect ? 'game-card--perfect' : 'game-card--close');
+      var badges = card.querySelector('.game-card__badges');
+      if (badges) {
+        var badge = document.createElement('span');
+        badge.className = 'match-badge' + (isPerfect ? ' match-badge--perfect' : ' match-badge--close');
+        badge.textContent = isPerfect ? 'Correspondance parfaite' : 'Le plus proche';
+        badges.appendChild(badge);
+      }
+      grid.appendChild(card);
     }
     quizState.shownIds = quizState.shownIds.concat(picked.map(function (g) { return g.id; }));
   }
@@ -792,6 +931,91 @@
   function quizStart() {
     quizState = { step: 0, answers: {}, shownIds: [] };
     quizShowStep();
+  }
+
+  function prefillFromWeb(candidate) {
+    cancelEdit();
+    setField('game-titre', candidate.titre || '');
+    setField('game-description', candidate.description || '');
+    setField('game-editeur', candidate.editeur || '');
+    setField('game-joueurs-min', candidate.nbJoueursMin !== undefined ? candidate.nbJoueursMin : '');
+    setField('game-joueurs-max', candidate.nbJoueursMax !== undefined ? candidate.nbJoueursMax : '');
+    setField('game-duree-min', candidate.dureeMin !== undefined ? candidate.dureeMin : '');
+    setField('game-duree-max', candidate.dureeMax !== undefined ? candidate.dureeMax : '');
+    setField('game-annee', candidate.annee !== undefined ? candidate.annee : '');
+    setField('game-type', candidate.type || '');
+    setField('game-theme', candidate.theme || '');
+    setField('game-difficulte', candidate.difficulte !== undefined ? candidate.difficulte : '');
+    var coop = getElement('game-cooperative');
+    if (coop) { coop.checked = !!candidate.cooperative; }
+    var hasard = getElement('game-hasard');
+    if (hasard) { hasard.checked = !!candidate.hasard; }
+    var titre = getElement('game-titre');
+    if (titre) { titre.focus(); }
+    showFormMessage('success', 'Fiche pré-remplie : vérifiez les champs, puis confirmez avec « Ajouter le jeu ».');
+  }
+
+  function bindWebSearch() {
+    var input = getElement('web-search-input');
+    var btn = getElement('web-search-btn');
+    var status = getElement('web-search-status');
+    var resultsEl = getElement('web-search-results');
+    if (!input || !btn || !resultsEl) { return; }
+    function run() {
+      var q = input.value.trim();
+      if (q.length < 2) {
+        if (status) { status.hidden = false; status.textContent = 'Tapez d’abord le nom du jeu.'; }
+        return;
+      }
+      if (status) { status.hidden = false; status.textContent = 'Recherche en cours sur Internet…'; }
+      btn.disabled = true;
+      fetch('/api/search?q=' + encodeURIComponent(q), { credentials: 'same-origin' })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+        .then(function (res) {
+          btn.disabled = false;
+          if (!res.ok) {
+            if (status) { status.hidden = false; status.textContent = 'Recherche impossible pour le moment. Vous pouvez remplir la fiche à la main ci-dessous.'; }
+            resultsEl.innerHTML = '';
+            return;
+          }
+          var list = res.data.results || [];
+          if (!list.length) {
+            if (status) { status.hidden = false; status.textContent = 'Aucun jeu trouvé sur Internet pour « ' + q + ' ». Remplissez la fiche à la main ci-dessous.'; }
+            resultsEl.innerHTML = '';
+            return;
+          }
+          if (status) { status.hidden = false; status.textContent = list.length + ' proposition(s) trouvée(s) sur Internet — choisissez-en une, les champs se remplissent.'; }
+          resultsEl.innerHTML = '';
+          list.forEach(function (c) {
+            var card = document.createElement('div');
+            card.className = 'web-search-card';
+            var meta = [];
+            if (c.nbJoueursMin !== undefined) { meta.push(c.nbJoueursMin + '–' + (c.nbJoueursMax || c.nbJoueursMin) + ' joueurs'); }
+            if (c.dureeMin !== undefined) { meta.push(c.dureeMin + '–' + (c.dureeMax || c.dureeMin) + ' min'); }
+            if (c.annee) { meta.push(String(c.annee)); }
+            if (c.type) { meta.push(c.type); }
+            if (c.theme) { meta.push(c.theme); }
+            var info = document.createElement('div');
+            var h = document.createElement('h4'); h.textContent = c.titre || '';
+            var p = document.createElement('p'); p.textContent = (c.description || '').slice(0, 220);
+            info.appendChild(h); info.appendChild(p);
+            if (meta.length) {
+              var m = document.createElement('p'); m.className = 'meta'; m.textContent = meta.join(' · '); info.appendChild(m);
+            }
+            var use = document.createElement('button');
+            use.type = 'button'; use.className = 'btn btn--primary'; use.textContent = 'Utiliser cette fiche';
+            use.addEventListener('click', function () { prefillFromWeb(c); });
+            card.appendChild(info); card.appendChild(use);
+            resultsEl.appendChild(card);
+          });
+        })
+        .catch(function () {
+          btn.disabled = false;
+          if (status) { status.hidden = false; status.textContent = 'Recherche impossible pour le moment. Vous pouvez remplir la fiche à la main ci-dessous.'; }
+        });
+    }
+    btn.addEventListener('click', run);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); run(); } });
   }
 
   function bindQuiz() {
@@ -822,26 +1046,89 @@
     if (restartBtn) {
       restartBtn.addEventListener('click', quizStart);
     }
-    var quizGrid = getElement('quiz-results-grid');
-    if (quizGrid) {
-      quizGrid.addEventListener('click', function (event) {
-        var favBtn = event.target && event.target.closest
-          ? event.target.closest('.favorite-btn') : null;
-        if (favBtn) {
-          toggleFavorite(favBtn.getAttribute('data-id'));
-        }
-        var delBtn = event.target && event.target.closest
-          ? event.target.closest('.delete-btn') : null;
-        if (delBtn && window.confirm('Supprimer ce jeu de votre collection ?')) {
-          deleteCustomGame(delBtn.getAttribute('data-id'));
-        }
-      });
+  }
+
+  function bindCardActions(grid) {
+    if (!grid) {
+      return;
+    }
+    grid.addEventListener('click', function (event) {
+      var target = event.target;
+      var favBtn = target && target.closest ? target.closest('.favorite-btn') : null;
+      if (favBtn) {
+        toggleFavorite(favBtn.getAttribute('data-id'));
+        return;
+      }
+      var editBtn = target && target.closest ? target.closest('.edit-btn') : null;
+      if (editBtn) {
+        startEdit(editBtn.getAttribute('data-id'));
+        return;
+      }
+      var delBtn = target && target.closest ? target.closest('.delete-btn') : null;
+      if (delBtn && window.confirm('Supprimer ce jeu de votre collection ?')) {
+        deleteCustomGame(delBtn.getAttribute('data-id'));
+      }
+    });
+  }
+
+  function setTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('sdj-theme', theme);
+    } catch (e) { }
+    var buttons = document.querySelectorAll('.theme-toggle-btn');
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
+      var sub = buttons[i].querySelector('.nav-sub');
+      if (sub) {
+        sub.textContent = theme === 'dark' ? 'Clair' : 'Sombre';
+      } else {
+        buttons[i].textContent = theme === 'dark' ? 'Mode clair' : 'Mode sombre';
+      }
+    }
+  }
+
+  var passwordToggleBound = false;
+  function bindPasswordToggle() {
+    var toggle = getElement('login-password-toggle');
+    var input = getElement('login-password');
+    if (!toggle || !input || passwordToggleBound) { return; }
+    passwordToggleBound = true;
+    toggle.addEventListener('click', function () {
+      var show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      toggle.textContent = show ? 'Masquer' : 'Afficher';
+      input.focus();
+    });
+  }
+
+  var themeBound = false;
+  function initTheme() {
+    var saved = null;
+    try {
+      saved = localStorage.getItem('sdj-theme');
+    } catch (e) { }
+    var theme = saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    setTheme(theme);
+    if (themeBound) {
+      return;
+    }
+    themeBound = true;
+    var buttons = document.querySelectorAll('.theme-toggle-btn');
+    for (var i = 0; i < buttons.length; i++) {
+      (function (button) {
+        button.addEventListener('click', function () {
+          var current = document.documentElement.getAttribute('data-theme');
+          setTheme(current === 'dark' ? 'light' : 'dark');
+        });
+      })(buttons[i]);
     }
   }
 
   var initialized = false;
-
   function init() {
+    initTheme();
+    bindPasswordToggle();
     if (initialized) {
       return;
     }
@@ -881,21 +1168,17 @@
       });
     }
 
-    var grid = getElement('results-grid');
-    if (grid) {
-      grid.addEventListener('click', function (event) {
-        var target = event.target;
-        var favBtn = target && target.closest ? target.closest('.favorite-btn') : null;
-        if (favBtn) {
-          toggleFavorite(favBtn.getAttribute('data-id'));
-          return;
-        }
-        var delBtn = target && target.closest ? target.closest('.delete-btn') : null;
-        if (delBtn) {
-          var id = delBtn.getAttribute('data-id');
-          if (window.confirm('Supprimer ce jeu de votre collection ?')) {
-            deleteCustomGame(id);
-          }
+    bindCardActions(getElement('results-grid'));
+    bindCardActions(getElement('featured-grid'));
+    bindCardActions(getElement('quiz-results-grid'));
+
+    var editCancel = getElement('edit-cancel');
+    if (editCancel) {
+      editCancel.addEventListener('click', function () {
+        cancelEdit();
+        var form = getElement('add-game-form');
+        if (form) {
+          form.reset();
         }
       });
     }
@@ -903,6 +1186,7 @@
     render();
     syncStateFromServer();
     bindQuiz();
+    bindWebSearch();
 
     var navButtons = document.querySelectorAll('.nav-btn[data-view]');
     for (var n = 0; n < navButtons.length; n++) {
@@ -919,21 +1203,6 @@
           showView(button.getAttribute('data-goto'));
         });
       })(gotoButtons[g]);
-    }
-    var featuredGrid = getElement('featured-grid');
-    if (featuredGrid) {
-      featuredGrid.addEventListener('click', function (event) {
-        var favBtn = event.target && event.target.closest
-          ? event.target.closest('.favorite-btn') : null;
-        if (favBtn) {
-          toggleFavorite(favBtn.getAttribute('data-id'));
-        }
-        var delBtn = event.target && event.target.closest
-          ? event.target.closest('.delete-btn') : null;
-        if (delBtn && window.confirm('Supprimer ce jeu de votre collection ?')) {
-          deleteCustomGame(delBtn.getAttribute('data-id'));
-        }
-      });
     }
   }
 

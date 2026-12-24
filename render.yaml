@@ -6,5 +6,5 @@ services:
     envVars:
       - key: SDJ_DEMO_PASSWORD
         value: demo2026
-      - key: SDJ_VIERGE_PASSWORD
-        value: vierge2026
+      - key: SDJ_CLAIRE_PASSWORD
+        value: Claire2026!Jeux
