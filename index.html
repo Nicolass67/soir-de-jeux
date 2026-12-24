@@ -4,102 +4,373 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Soir de Jeux — Trouvez votre prochain jeu de société</title>
+  <meta name="description" content="Soir de Jeux : répondez à quelques questions et découvrez 3 jeux adaptés, ou explorez le catalogue complet.">
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
-  <header class="app-header">
-    <h1>Soir de Jeux</h1>
-    <p class="header-subtitle">Trouvez le jeu de société parfait pour ce soir, selon vos amis, votre temps et votre envie.</p>
-    <p>Favoris : <span id="favorites-count">0</span></p>
-  </header>
 
+<div id="auth-overlay" class="auth-overlay" hidden>
+  <div class="auth-card" role="dialog" aria-labelledby="auth-title">
+    <p class="eyebrow">Accès privé</p>
+    <h2 id="auth-title">Soir de Jeux</h2>
+    <p class="auth-lead">Un seul compte pour toute la collection.</p>
+    <form id="login-form" novalidate>
+      <label class="form-field"><span>Identifiant</span>
+        <input id="login-username" type="text" autocomplete="username" required>
+      </label>
+      <label class="form-field"><span>Mot de passe</span>
+        <input id="login-password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="login-error" class="form-message form-message--error" hidden></p>
+      <button type="submit" class="btn btn--primary btn--big">Se connecter</button>
+    </form>
+    <button type="button" id="auth-change-toggle" class="btn btn--ghost">Changer le mot de passe</button>
+    <div id="change-password-panel" hidden>
+      <form id="change-password-form" novalidate>
+        <label class="form-field"><span>Mot de passe actuel</span>
+          <input id="change-current-password" type="password" autocomplete="current-password" required>
+        </label>
+        <label class="form-field"><span>Nouveau mot de passe (8 caractères minimum)</span>
+          <input id="change-new-password" type="password" autocomplete="new-password" minlength="8" required>
+        </label>
+        <p id="change-password-message" class="form-message" hidden></p>
+        <button type="submit" class="btn btn--ghost">Mettre à jour</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<nav class="topnav" aria-label="Navigation principale">
+  <a class="brand" href="#home" data-view-link="home"><span class="brand-mark" aria-hidden="true">SdJ</span> Soir de Jeux</a>
+  <div class="nav-links" role="group" aria-label="Sections">
+    <button type="button" class="nav-btn nav-btn--active" data-view="home" aria-current="page">Accueil</button>
+    <button type="button" class="nav-btn" data-view="search">Chercher un jeu</button>
+    <button type="button" class="nav-btn" data-view="add">Ajouter un jeu</button>
+    <button type="button" class="nav-btn" data-view="catalog">Catalogue</button>
+    <button type="button" id="auth-logout" class="nav-btn" hidden>Déconnexion</button>
+  </div>
+</nav>
+
+<!-- ============ ACCUEIL ============ -->
+<main id="view-home" class="view view--active" data-view-panel="home">
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="hero-eyebrow">Bibliothèque de jeux de société — 50 titres</p>
+      <h1>Le bon jeu,<br>ce soir, sans hésiter.</h1>
+      <p class="hero-lead">Six questions, trois propositions. Joueurs, durée, univers : la soirée est trouvée.</p>
+      <div class="hero-actions">
+        <button type="button" class="btn btn--primary hero-cta" data-goto="search">Trouver mon jeu</button>
+        <button type="button" class="btn btn--ghost hero-cta" data-goto="catalog">Parcourir le catalogue</button>
+      </div>
+    </div>
+    <dl class="hero-stats" aria-label="Résumé de la collection">
+      <div class="stat"><dt>Jeux au catalogue</dt><dd id="total-games-count">50</dd></div>
+      <div class="stat"><dt>Mes jeux ajoutés</dt><dd id="custom-games-count">0</dd></div>
+      <div class="stat"><dt>Favoris</dt><dd id="favorites-count">0</dd></div>
+    </dl>
+  </section>
+
+  <section class="home-section" aria-labelledby="home-how-title">
+    <div class="section-head">
+      <p class="eyebrow">Le principe</p>
+      <h2 id="home-how-title">Trois étapes, pas de catalogue interminable.</h2>
+    </div>
+    <div class="how-grid">
+      <article class="how-card"><span class="how-num">1</span><h3>Chercher</h3><p>Une question à la fois, dans l'ordre. On peut tout sauter.</p></article>
+      <article class="how-card"><span class="how-num">2</span><h3>Trois propositions</h3><p>Les correspondances exactes d'abord, les plus proches ensuite.</p></article>
+      <article class="how-card"><span class="how-num">3</span><h3>Reroll</h3><p>Un bouton pour trois autres jeux. Le catalogue reste là, au besoin.</p></article>
+    </div>
+  </section>
+
+  <section class="home-section" aria-labelledby="home-featured-title">
+    <div class="section-head">
+      <h2 id="home-featured-title">Les plus populaires cette semaine</h2>
+      <button type="button" class="btn btn--ghost" data-goto="catalog">Voir tout le catalogue</button>
+    </div>
+    <div id="featured-grid" class="results-grid featured-grid"></div>
+  </section>
+
+  <section class="home-cta">
+    <h2>Un jeu que vous adorez n'est pas là&nbsp;?</h2>
+    <p>Ajoutez-le : il rejoint le catalogue, sans compte ni envoi.</p>
+    <button type="button" class="btn btn--primary" data-goto="add">Ajouter mon jeu</button>
+  </section>
+</main>
+
+<!-- ============ CHERCHER UN JEU (questionnaire) ============ -->
+<main id="view-search" class="view" data-view-panel="search" hidden>
+  <section class="quiz-wrap" aria-labelledby="quiz-title">
+    <div class="quiz-head">
+      <p class="eyebrow">Questionnaire</p>
+      <h2 id="quiz-title">Chercher un jeu</h2>
+      <p class="quiz-intro">Une question à la fois, toutes facultatives.</p>
+    </div>
+
+    <div id="quiz-progress" class="quiz-progress" hidden>
+      <div class="quiz-progress__bar"><span id="quiz-progress-fill"></span></div>
+      <p id="quiz-progress-label" class="quiz-progress__label"></p>
+    </div>
+
+    <div id="quiz-step" class="quiz-step" hidden>
+      <h3 id="quiz-question" class="quiz-question"></h3>
+      <div id="quiz-options" class="quiz-options" role="group" aria-label="Réponses"></div>
+      <div class="quiz-actions">
+        <button type="button" id="quiz-skip" class="btn btn--ghost">Passer cette question</button>
+        <button type="button" id="quiz-back" class="btn btn--ghost" hidden>Retour</button>
+      </div>
+    </div>
+
+    <div id="quiz-results" hidden>
+      <div class="quiz-results-head">
+        <h3 id="quiz-results-title">Voici vos 3 jeux</h3>
+        <p id="quiz-results-sub" class="quiz-results-sub"></p>
+        <div class="quiz-results-actions">
+          <button type="button" id="quiz-reroll" class="btn btn--primary">Reroll — 3 autres jeux</button>
+          <button type="button" id="quiz-restart" class="btn btn--ghost">Recommencer</button>
+        </div>
+      </div>
+      <div id="quiz-results-grid" class="results-grid quiz-results-grid"></div>
+    </div>
+
+    <div id="quiz-idle" class="quiz-idle">
+      <button type="button" id="quiz-start" class="btn btn--primary btn--big">Commencer le questionnaire</button>
+      <p class="quiz-idle-note">6 questions, environ 1 minute. Chaque question est facultative.</p>
+    </div>
+  </section>
+</main>
+<!-- ============ AJOUTER UN JEU ============ -->
+<main id="view-add" class="view" data-view-panel="add" hidden>
+  <section class="add-game-section" id="add-game" aria-labelledby="add-game-title">
+    <div class="add-game-copy">
+      <p class="eyebrow">Ma collection</p>
+      <h2 id="add-game-title">Ajouter un jeu à ma collection</h2>
+      <p>Créez sa fiche en une minute. Elle reste dans ce navigateur, filtrable comme les autres — aucun compte, rien n'est envoyé.</p>
+    </div>
+
+    <form id="add-game-form" novalidate>
+      <div class="form-row form-row--wide">
+        <div class="form-field">
+          <label class="filter-label" for="game-titre">Titre *</label>
+          <input type="text" id="game-titre" placeholder="Ex. Les Colons de l'Aurore" autocomplete="off" required>
+        </div>
+        <div class="form-field">
+          <label class="filter-label" for="game-editeur">Éditeur</label>
+          <input type="text" id="game-editeur" placeholder="Ex. Hexagone Jeux" autocomplete="off">
+        </div>
+      </div>
+
+      <div class="form-field form-field--full">
+        <label class="filter-label" for="game-description">Description *</label>
+        <textarea id="game-description" rows="3" placeholder="En une ou deux phrases : de quoi joue-t-on ?" required></textarea>
+      </div>
+
+      <div class="form-row">
+        <div class="form-field">
+          <label class="filter-label" for="game-joueurs-min">Joueurs min. *</label>
+          <input type="number" id="game-joueurs-min" min="1" max="20" step="1" placeholder="2">
+        </div>
+        <div class="form-field">
+          <label class="filter-label" for="game-joueurs-max">Joueurs max. *</label>
+          <input type="number" id="game-joueurs-max" min="1" max="20" step="1" placeholder="4">
+        </div>
+        <div class="form-field">
+          <label class="filter-label" for="game-age-min">Âge minimum (ans) *</label>
+          <input type="number" id="game-age-min" min="0" max="99" step="1" placeholder="10">
+        </div>
+        <div class="form-field">
+          <label class="filter-label" for="game-duree-min">Durée min. (min) *</label>
+          <input type="number" id="game-duree-min" min="1" step="1" placeholder="30">
+        </div>
+        <div class="form-field">
+          <label class="filter-label" for="game-duree-max">Durée max. (min) *</label>
+          <input type="number" id="game-duree-max" min="1" step="1" placeholder="60">
+        </div>
+        <div class="form-field">
+          <label class="filter-label" for="game-annee">Année</label>
+          <input type="number" id="game-annee" min="1900" max="2100" step="1" placeholder="2024">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-field">
+          <label class="filter-label" for="game-type">Type *</label>
+          <select id="game-type">
+            <option value="">Choisir…</option>
+            <option value="Stratégie">Stratégie</option>
+            <option value="Familial">Familial</option>
+            <option value="Abstrait">Abstrait</option>
+            <option value="Ambiance">Ambiance</option>
+            <option value="Coopératif">Coopératif</option>
+            <option value="Bluff">Bluff</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="filter-label" for="game-theme">Thème *</label>
+          <select id="game-theme">
+            <option value="">Choisir…</option>
+            <option value="Fantastique">Fantastique</option>
+            <option value="Science-fiction">Science-fiction</option>
+            <option value="Historique">Historique</option>
+            <option value="Animaux">Animaux</option>
+            <option value="Aventure">Aventure</option>
+            <option value="Abstrait">Abstrait</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="filter-label" for="game-difficulte">Difficulté *</label>
+          <select id="game-difficulte">
+            <option value="">Choisir…</option>
+            <option value="1">1 — Très facile</option>
+            <option value="2">2 — Facile</option>
+            <option value="3">3 — Moyenne</option>
+            <option value="4">4 — Difficile</option>
+            <option value="5">5 — Expert</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="filter-label" for="game-note">Note moyenne (0–5)</label>
+          <input type="number" id="game-note" min="0" max="5" step="0.1" placeholder="4.0">
+        </div>
+        <div class="form-field">
+          <label class="filter-label" for="game-popularite">Popularité (0–100)</label>
+          <input type="number" id="game-popularite" min="0" max="100" step="1" placeholder="50">
+        </div>
+      </div>
+
+      <div class="form-checks">
+        <label class="check">
+          <input type="checkbox" id="game-cooperative">
+          <span>Jeu coopératif</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="game-hasard">
+          <span>Contient du hasard</span>
+        </label>
+      </div>
+
+      <p id="form-error" class="form-message form-message--error" role="alert" hidden></p>
+      <p id="form-success" class="form-message form-message--success" role="status" hidden></p>
+
+      <div class="form-actions">
+        <button type="submit" id="add-game-submit" class="btn btn--primary">Ajouter le jeu</button>
+        <p class="form-hint">* Champs requis. Les valeurs par défaut sont complétées si vous les laissez vides.</p>
+      </div>
+    </form>
+  </section>
+</main>
+
+<!-- ============ CATALOGUE ============ -->
+<main id="view-catalog" class="view" data-view-panel="catalog" hidden>
   <div class="layout">
-    <aside class="filters-panel" aria-label="Filtres">
-      <div class="filter-group">
-        <label class="filter-label" for="search-input">Rechercher</label>
-        <input type="search" id="search-input" placeholder="Titre ou description…" autocomplete="off">
+    <aside class="filters-panel" id="filtres" aria-label="Filtres">
+      <div class="filters-head">
+        <h2>Trouver un jeu</h2>
+        <button type="button" id="filters-toggle" class="btn btn--ghost filters-toggle" aria-expanded="true" aria-controls="filters-body">Masquer</button>
       </div>
 
-      <div class="filter-group">
-        <label class="filter-label" for="joueurs-input">Nombre de joueurs</label>
-        <input type="number" id="joueurs-input" min="1" max="20" step="1" placeholder="Ex. 3">
-      </div>
-
-      <div class="filter-group">
-        <label class="filter-label" for="age-input">Âge des joueurs</label>
-        <input type="number" id="age-input" min="0" max="99" step="1" placeholder="Ex. 12">
-      </div>
-
-      <div class="filter-group">
-        <label class="filter-label" for="duree-input">Durée maximale (minutes)</label>
-        <input type="number" id="duree-input" min="1" step="1" placeholder="Ex. 60">
-      </div>
-
-      <div class="filter-group">
-        <label class="filter-label" for="difficulte-input">Difficulté maximale</label>
-        <select id="difficulte-input">
-          <option value="">Toutes</option>
-          <option value="1">1 — Très facile</option>
-          <option value="2">2 — Facile</option>
-          <option value="3">3 — Moyenne</option>
-          <option value="4">4 — Difficile</option>
-          <option value="5">5 — Expert</option>
-        </select>
-      </div>
-
-      <div class="filter-group">
-        <span class="filter-label" id="types-label">Types de jeux</span>
-        <div id="types-filter" role="group" aria-labelledby="types-label">
-          <button type="button" class="chip" data-value="Stratégie">Stratégie</button>
-          <button type="button" class="chip" data-value="Familial">Familial</button>
-          <button type="button" class="chip" data-value="Abstrait">Abstrait</button>
-          <button type="button" class="chip" data-value="Ambiance">Ambiance</button>
-          <button type="button" class="chip" data-value="Coopératif">Coopératif</button>
-          <button type="button" class="chip" data-value="Bluff">Bluff</button>
+      <div id="filters-body">
+        <div class="filter-group">
+          <label class="filter-label" for="search-input">Rechercher</label>
+          <input type="search" id="search-input" placeholder="Titre ou description…" autocomplete="off">
         </div>
-      </div>
 
-      <div class="filter-group">
-        <span class="filter-label" id="themes-label">Thèmes</span>
-        <div id="themes-filter" role="group" aria-labelledby="themes-label">
-          <button type="button" class="chip" data-value="Fantastique">Fantastique</button>
-          <button type="button" class="chip" data-value="Science-fiction">Science-fiction</button>
-          <button type="button" class="chip" data-value="Historique">Historique</button>
-          <button type="button" class="chip" data-value="Animaux">Animaux</button>
-          <button type="button" class="chip" data-value="Aventure">Aventure</button>
-          <button type="button" class="chip" data-value="Abstrait">Abstrait</button>
+        <div class="filter-group">
+          <label class="filter-label" for="joueurs-input">Nombre de joueurs</label>
+          <input type="number" id="joueurs-input" min="1" max="20" step="1" placeholder="Ex. 3">
         </div>
-      </div>
 
-      <div class="filter-group">
-        <label class="filter-label" for="sort-select">Trier par</label>
-        <select id="sort-select">
-          <option value="">Tri par défaut</option>
-          <option value="popularite">Popularité</option>
-          <option value="note">Note moyenne</option>
-          <option value="duree">Durée (croissante)</option>
-          <option value="titre">Titre (A → Z)</option>
-        </select>
-      </div>
+        <div class="filter-group">
+          <label class="filter-label" for="age-input">Âge des joueurs</label>
+          <input type="number" id="age-input" min="0" max="99" step="1" placeholder="Ex. 12">
+        </div>
 
-      <div>
+        <div class="filter-group">
+          <label class="filter-label" for="duree-input">Durée maximale (minutes)</label>
+          <input type="number" id="duree-input" min="1" step="1" placeholder="Ex. 60">
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-label" for="difficulte-input">Difficulté maximale</label>
+          <select id="difficulte-input">
+            <option value="">Toutes</option>
+            <option value="1">1 — Très facile</option>
+            <option value="2">2 — Facile</option>
+            <option value="3">3 — Moyenne</option>
+            <option value="4">4 — Difficile</option>
+            <option value="5">5 — Expert</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <span class="filter-label" id="types-label">Types de jeux</span>
+          <div id="types-filter" role="group" aria-labelledby="types-label">
+            <button type="button" class="chip" data-value="Stratégie">Stratégie</button>
+            <button type="button" class="chip" data-value="Familial">Familial</button>
+            <button type="button" class="chip" data-value="Abstrait">Abstrait</button>
+            <button type="button" class="chip" data-value="Ambiance">Ambiance</button>
+            <button type="button" class="chip" data-value="Coopératif">Coopératif</button>
+            <button type="button" class="chip" data-value="Bluff">Bluff</button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <span class="filter-label" id="themes-label">Thèmes</span>
+          <div id="themes-filter" role="group" aria-labelledby="themes-label">
+            <button type="button" class="chip" data-value="Fantastique">Fantastique</button>
+            <button type="button" class="chip" data-value="Science-fiction">Science-fiction</button>
+            <button type="button" class="chip" data-value="Historique">Historique</button>
+            <button type="button" class="chip" data-value="Animaux">Animaux</button>
+            <button type="button" class="chip" data-value="Aventure">Aventure</button>
+            <button type="button" class="chip" data-value="Abstrait">Abstrait</button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-label" for="sort-select">Trier par</label>
+          <select id="sort-select">
+            <option value="">Tri par défaut</option>
+            <option value="popularite">Popularité</option>
+            <option value="note">Note moyenne</option>
+            <option value="duree">Durée (croissante)</option>
+            <option value="titre">Titre (A → Z)</option>
+          </select>
+        </div>
+
         <button type="button" id="reset-filters" class="btn btn--ghost">Réinitialiser les filtres</button>
-        <button type="button" id="random-pick" class="btn btn--primary">Jeu au hasard</button>
       </div>
     </aside>
 
     <main class="results-section">
-      <p id="results-count">0 jeu(s) trouvé(s)</p>
+      <div class="results-head">
+        <h2>La collection</h2>
+        <p id="results-count" aria-live="polite">0 jeu(s) trouvé(s)</p>
+      </div>
       <div id="results-grid" class="results-grid"></div>
       <div id="empty-state" class="empty-state" hidden>
         <h2>Aucun jeu ne correspond à vos critères</h2>
-        <p>Essayez d'élargir vos filtres ou de réinitialiser la recherche.</p>
+        <p>Élargissez les filtres — ou ajoutez ce jeu à la collection.</p>
+        <div class="empty-actions">
+          <button type="button" class="btn btn--primary" data-goto="add">Ajouter un jeu</button>
+        </div>
       </div>
     </main>
   </div>
+</main>
 
-  <script src="assets/js/data.js"></script>
-  <script src="assets/js/filters.js"></script>
-  <script src="assets/js/app.js"></script>
+<nav class="mobile-nav" aria-label="Sections">
+  <button type="button" class="nav-btn nav-btn--active" data-view="home"><span class="nav-label">Accueil</span><span class="nav-sub">Démarrer</span></button>
+  <button type="button" class="nav-btn" data-view="search"><span class="nav-label">Chercher</span><span class="nav-sub">Questionnaire</span></button>
+  <button type="button" class="nav-btn" data-view="add"><span class="nav-label">Ajouter</span><span class="nav-sub">Mon jeu</span></button>
+  <button type="button" class="nav-btn" data-view="catalog"><span class="nav-label">Catalogue</span><span class="nav-sub">Tous les jeux</span></button>
+</nav>
+
+<footer class="app-footer">
+  <p>Soir de Jeux — favoris et jeux personnels conservés dans ce navigateur uniquement.</p>
+</footer>
+
+<script src="assets/js/data.js"></script>
+<script src="assets/js/filters.js"></script>
+<script src="assets/js/auth.js"></script>
+<script src="assets/js/app.js"></script>
 </body>
 </html>

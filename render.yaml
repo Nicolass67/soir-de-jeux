@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: soir-de-jeux
+    runtime: docker
+    plan: free
+    envVars:
+      - key: SDJ_DEMO_PASSWORD
+        value: demo2026
+      - key: SDJ_VIERGE_PASSWORD
+        value: vierge2026

@@ -12,16 +12,26 @@ THEMES = {"Fantastique", "Science-fiction", "Historique", "Animaux", "Aventure",
 HTML_IDS = [
     "search-input", "joueurs-input", "age-input", "duree-input",
     "difficulte-input", "types-filter", "themes-filter", "sort-select",
-    "reset-filters", "random-pick", "results-grid", "results-count",
+    "reset-filters", "results-grid", "results-count",
     "empty-state", "favorites-count",
+]
+ADD_GAME_IDS = [
+    "add-game-form", "game-titre", "game-description", "game-joueurs-min",
+    "game-joueurs-max", "game-age-min", "game-duree-min", "game-duree-max",
+    "game-type", "game-theme", "game-difficulte", "game-note",
+    "game-popularite", "game-annee", "game-editeur", "game-cooperative",
+    "game-hasard", "form-error", "form-success", "add-game-submit",
+    "total-games-count", "custom-games-count", "filters-toggle", "filters-body",
 ]
 CSS_CLASSES = [
     "layout", "app-header", "header-subtitle", "filters-panel",
     "filter-group", "filter-label", "results-section", "results-grid",
-    "game-card", "game-card--selected", "badge", "badge--type",
+    "game-card", "badge", "badge--type",
     "badge--theme", "meta", "meta-item", "favorite-btn",
     "favorite-btn--active", "btn", "btn--primary", "btn--ghost",
-    "empty-state", "chip", "chip--active",
+    "empty-state", "chip", "chip--active", "add-game-section",
+    "form-row", "form-field", "game-card__top", "game-card__initial",
+    "game-card__foot", "delete-btn", "own-badge", "header-stats",
 ]
 
 HARNESS = r"""
@@ -38,7 +48,7 @@ const out = req.map((r) => {
   const games = r.games || sandbox.GAMES_DATA;
   if (r.fn === 'games') return sandbox.GAMES_DATA;
   if (r.fn === 'filterGames') return sandbox.GameFilters.filterGames(games, r.criteria);
-  if (r.fn === 'randomPick') return sandbox.GameFilters.randomPick(games, r.criteria);
+  if (r.fn === 'recommendGames') return sandbox.GameFilters.recommendGames(games, r.answers, r.excludeIds || []);
   throw new Error('unknown fn ' + r.fn);
 });
 fs.writeFileSync(process.argv[3], JSON.stringify(out));
@@ -90,10 +100,6 @@ class JsHelper:
     @classmethod
     def filter_games(cls, games, criteria):
         return cls.run([{"fn": "filterGames", "games": games, "criteria": criteria}])[0]
-
-    @classmethod
-    def random_pick(cls, games, criteria):
-        return cls.run([{"fn": "randomPick", "games": games, "criteria": criteria}])[0]
 
     @classmethod
     def load_games(cls):
@@ -265,23 +271,23 @@ class TestFilters(unittest.TestCase):
         by_titre = [g["id"] for g in JsHelper.filter_games(games, empty_criteria(tri="titre"))]
         self.assertEqual(by_titre, ["jeu-02", "jeu-01", "jeu-03"])
 
-    def test_random_pick_null_on_empty(self):
-        self.assertIsNone(JsHelper.random_pick(
-            [game()], empty_criteria(search="inexistant-xyz")))
-        self.assertIsNone(JsHelper.random_pick([], empty_criteria()))
+    def test_recommend_games_scores_and_excludes(self):
+        games = [
+            game(id="jeu-01", type="Stratégie", theme="Fantastique", nbJoueursMin=2, nbJoueursMax=4, ageMin=10, dureeMax=60, difficulte=3, popularite=50),
+            game(id="jeu-02", type="Bluff", theme="Historique", nbJoueursMin=3, nbJoueursMax=6, ageMin=14, dureeMax=90, difficulte=5, popularite=90),
+            game(id="jeu-03", type="Stratégie", theme="Fantastique", nbJoueursMin=2, nbJoueursMax=4, ageMin=8, dureeMax=45, difficulte=2, popularite=30),
+        ]
+        answers = {"joueurs": 3, "age": 12, "dureeMax": 60, "types": ["Stratégie"], "themes": ["Fantastique"], "difficulteMax": 3}
+        result = JsHelper.run([{"fn": "recommendGames", "games": games, "answers": answers}])[0]
+        self.assertEqual([g["id"] for g in result], ["jeu-01", "jeu-03", "jeu-02"])
+        excluded = JsHelper.run([{"fn": "recommendGames", "games": games, "answers": answers, "excludeIds": ["jeu-01"]}])[0]
+        self.assertEqual(excluded[0]["id"], "jeu-03")
 
-    def test_random_pick_returns_filtered_game(self):
-        for _ in range(5):
-            picked = JsHelper.random_pick(
-                [game(), game(id="jeu-02", type="Bluff")],
-                empty_criteria(types=["Bluff"]))
-            self.assertIsNotNone(picked)
-            self.assertEqual(picked["id"], "jeu-02")
-
-    def test_random_pick_on_real_data(self):
-        picked = JsHelper.random_pick(JsHelper.load_games(), empty_criteria())
-        self.assertIsNotNone(picked)
-        self.assertIn(picked["id"], [g["id"] for g in JsHelper.load_games()])
+    def test_no_random_pick_exported(self):
+        # The random-pick feature was removed: only filterGames remains.
+        filters_js = (ROOT / "assets" / "js" / "filters.js").read_text(encoding="utf-8")
+        self.assertNotIn("randomPick", filters_js)
+        self.assertNotIn("Math.random", filters_js)
 
 
 class TestHtmlAndCss(unittest.TestCase):
@@ -294,6 +300,17 @@ class TestHtmlAndCss(unittest.TestCase):
         for element_id in HTML_IDS:
             with self.subTest(id=element_id):
                 self.assertIn(f'id="{element_id}"', self.html)
+
+    def test_html_views_and_quiz_ids(self):
+        for element_id in ("featured-grid", "quiz-step", "quiz-question", "quiz-options",
+                           "quiz-skip", "quiz-back", "quiz-results", "quiz-results-grid",
+                           "quiz-reroll", "quiz-restart", "quiz-start", "quiz-progress"):
+            with self.subTest(id=element_id):
+                self.assertIn(f'id="{element_id}"', self.html)
+        for view in ("home", "search", "add", "catalog"):
+            with self.subTest(view=view):
+                self.assertIn(f'data-view-panel="{view}"', self.html)
+                self.assertIn(f'data-view="{view}"', self.html)
 
     def test_html_script_order(self):
         pos = [self.html.index(f'<script src="assets/js/{name}"></script>')
@@ -313,6 +330,40 @@ class TestHtmlAndCss(unittest.TestCase):
         self.assertIn("flex-direction: row", self.css)
         self.assertIn("flex-direction: column", self.css)
         self.assertRegex(self.css, r"\.header-subtitle\s*\{[^}]*display:\s*none")
+
+
+class TestCustomGames(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.html = (ROOT / "index.html").read_text(encoding="utf-8")
+        cls.app_js = (ROOT / "assets" / "js" / "app.js").read_text(encoding="utf-8")
+
+    def test_html_contains_add_game_ids(self):
+        for element_id in ADD_GAME_IDS:
+            with self.subTest(id=element_id):
+                self.assertIn(f'id="{element_id}"', self.html)
+
+    def test_no_random_feature_in_html_or_app(self):
+        self.assertNotIn('id="random-pick"', self.html)
+        self.assertNotIn("Jeu au hasard", self.html)
+        self.assertNotIn("randomPick", self.app_js)
+        self.assertNotIn("handleRandomPick", self.app_js)
+
+    def test_custom_games_persisted_locally(self):
+        self.assertIn("'jeuxPersos'", self.app_js)
+        self.assertIn("localStorage.getItem(CUSTOM_KEY)", self.app_js)
+        self.assertIn("localStorage.setItem(CUSTOM_KEY", self.app_js)
+        self.assertIn("addGame", self.app_js)
+        self.assertIn("deleteCustomGame", self.app_js)
+        self.assertIn("perso-", self.app_js)
+
+    def test_custom_games_merged_with_catalog(self):
+        self.assertIn("getAllGames", self.app_js)
+        self.assertIn("filterGames(allGames, criteria)", self.app_js)
+
+    def test_add_game_form_is_submitted(self):
+        self.assertIn('id="add-game-form"', self.html)
+        self.assertIn("addEventListener('submit'", self.app_js)
 
 
 if __name__ == "__main__":

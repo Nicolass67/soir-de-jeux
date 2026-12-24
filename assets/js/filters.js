@@ -89,17 +89,60 @@
     return filtered;
   }
 
-  function randomPick(games, criteria) {
-    var filtered = filterGames(games, criteria);
-    if (filtered.length === 0) {
-      return null;
+  function scoreGame(game, answers) {
+    var a = answers || {};
+    var score = 0;
+    var answered = 0;
+    if (a.joueurs !== null && a.joueurs !== undefined) {
+      answered++;
+      if (game.nbJoueursMin <= a.joueurs && a.joueurs <= game.nbJoueursMax) { score++; }
     }
-    var index = Math.floor(Math.random() * filtered.length);
-    return filtered[index];
+    if (a.age !== null && a.age !== undefined) {
+      answered++;
+      if (game.ageMin <= a.age) { score++; }
+    }
+    if (a.dureeMax !== null && a.dureeMax !== undefined) {
+      answered++;
+      if (game.dureeMax <= a.dureeMax) { score++; }
+    }
+    if (a.types && a.types.length > 0) {
+      answered++;
+      if (a.types.indexOf(game.type) !== -1) { score++; }
+    }
+    if (a.themes && a.themes.length > 0) {
+      answered++;
+      if (a.themes.indexOf(game.theme) !== -1) { score++; }
+    }
+    if (a.difficulteMax !== null && a.difficulteMax !== undefined) {
+      answered++;
+      if (game.difficulte <= a.difficulteMax) { score++; }
+    }
+    return { score: score, answered: answered };
+  }
+
+  function recommendGames(games, answers, excludeIds) {
+    if (!Array.isArray(games)) {
+      return [];
+    }
+    var excluded = Array.isArray(excludeIds) ? excludeIds : [];
+    var scored = games.map(function (game) {
+      var s = scoreGame(game, answers);
+      return { game: game, score: s.score, answered: s.answered };
+    }).filter(function (entry) {
+      return excluded.indexOf(entry.game.id) === -1;
+    });
+    scored.sort(function (a, b) {
+      if (b.score !== a.score) { return b.score - a.score; }
+      if ((b.game.popularite || 0) !== (a.game.popularite || 0)) {
+        return (b.game.popularite || 0) - (a.game.popularite || 0);
+      }
+      return (b.game.noteMoyenne || 0) - (a.game.noteMoyenne || 0);
+    });
+    return scored.map(function (entry) { return entry.game; });
   }
 
   window.GameFilters = {
     filterGames: filterGames,
-    randomPick: randomPick
+    recommendGames: recommendGames
   };
 })();
