@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Soir de Jeux — Trouvez votre prochain jeu de société</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <header class="app-header">
+    <h1>Soir de Jeux</h1>
+    <p class="header-subtitle">Trouvez le jeu de société parfait pour ce soir, selon vos amis, votre temps et votre envie.</p>
+    <p class="header-favorites">Favoris : <span id="favorites-count">0</span></p>
+  </header>
+
+  <div class="layout">
+    <aside class="filters-panel" aria-label="Filtres">
+      <div class="filter-group">
+        <label class="filter-label" for="search-input">Rechercher</label>
+        <input type="search" id="search-input" placeholder="Titre ou description…" autocomplete="off">
+      </div>
+
+      <div class="filter-group">
+        <label class="filter-label" for="joueurs-input">Nombre de joueurs</label>
+        <input type="number" id="joueurs-input" min="1" max="20" step="1" placeholder="Ex. 3">
+      </div>
+
+      <div class="filter-group">
+        <label class="filter-label" for="age-input">Âge des joueurs</label>
+        <input type="number" id="age-input" min="0" max="99" step="1" placeholder="Ex. 12">
+      </div>
+
+      <div class="filter-group">
+        <label class="filter-label" for="duree-input">Durée maximale (minutes)</label>
+        <input type="number" id="duree-input" min="1" step="1" placeholder="Ex. 60">
+      </div>
+
+      <div class="filter-group">
+        <label class="filter-label" for="difficulte-input">Difficulté maximale</label>
+        <select id="difficulte-input">
+          <option value="">Toutes</option>
+          <option value="1">1 — Très facile</option>
+          <option value="2">2 — Facile</option>
+          <option value="3">3 — Moyenne</option>
+          <option value="4">4 — Difficile</option>
+          <option value="5">5 — Expert</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-label" id="types-label">Types de jeux</span>
+        <div id="types-filter" role="group" aria-labelledby="types-label">
+          <button type="button" class="chip" data-value="Stratégie">Stratégie</button>
+          <button type="button" class="chip" data-value="Familial">Familial</button>
+          <button type="button" class="chip" data-value="Abstrait">Abstrait</button>
+          <button type="button" class="chip" data-value="Ambiance">Ambiance</button>
+          <button type="button" class="chip" data-value="Coopératif">Coopératif</button>
+          <button type="button" class="chip" data-value="Bluff">Bluff</button>
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-label" id="themes-label">Thèmes</span>
+        <div id="themes-filter" role="group" aria-labelledby="themes-label">
+          <button type="button" class="chip" data-value="Fantastique">Fantastique</button>
+          <button type="button" class="chip" data-value="Science-fiction">Science-fiction</button>
+          <button type="button" class="chip" data-value="Historique">Historique</button>
+          <button type="button" class="chip" data-value="Animaux">Animaux</button>
+          <button type="button" class="chip" data-value="Aventure">Aventure</button>
+          <button type="button" class="chip" data-value="Abstrait">Abstrait</button>
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <label class="filter-label" for="sort-select">Trier par</label>
+        <select id="sort-select">
+          <option value="">Tri par défaut</option>
+          <option value="popularite">Popularité</option>
+          <option value="note">Note moyenne</option>
+          <option value="duree">Durée (croissante)</option>
+          <option value="titre">Titre (A → Z)</option>
+        </select>
+      </div>
+
+      <div class="filter-actions">
+        <button type="button" id="reset-filters" class="btn btn--ghost">Réinitialiser les filtres</button>
+        <button type="button" id="random-pick" class="btn btn--primary">Jeu au hasard</button>
+      </div>
+    </aside>
+
+    <main class="results-section">
+      <p id="results-count">0 jeu(s) trouvé(s)</p>
+      <div id="results-grid" class="results-grid"></div>
+      <div id="empty-state" class="empty-state" hidden>
+        <h2>Aucun jeu ne correspond à vos critères</h2>
+        <p>Essayez d'élargir vos filtres ou de réinitialiser la recherche.</p>
+      </div>
+    </main>
+  </div>
+
+  <template id="game-card-template">
+    <article class="game-card">
+      <h3 class="game-card-title"></h3>
+      <p class="game-card-description"></p>
+      <div class="game-card-badges">
+        <span class="badge badge--type"></span>
+        <span class="badge badge--theme"></span>
+      </div>
+      <div class="meta">
+        <span class="meta-item"></span>
+        <span class="meta-item"></span>
+        <span class="meta-item"></span>
+      </div>
+      <button type="button" class="favorite-btn" aria-label="Ajouter aux favoris">♡ Favori</button>
+    </article>
+  </template>
+
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/filters.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
