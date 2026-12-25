@@ -172,6 +172,12 @@ def load_users():
         if changed:
             with open(USERS_FILE, "w", encoding="utf-8") as fh:
                 json.dump(users, fh, ensure_ascii=False, indent=2)
+        # Si les fichiers d'état ont disparu (ex : après un déploiement),
+        # on les recrée sans toucher aux données existantes.
+        if not os.path.exists(state_path("demo")):
+            write_state("demo", seed_demo_state())
+        if not os.path.exists(state_path("Claire")):
+            write_state("Claire", {"customGames": [], "favorites": [], "hiddenIds": []})
         return users
     users = {
         "demo": make_user(demo_password),
@@ -179,6 +185,12 @@ def load_users():
     }
     with open(USERS_FILE, "w", encoding="utf-8") as fh:
         json.dump(users, fh, ensure_ascii=False, indent=2)
+    # Initialisation des fichiers d'état : la démo reçoit ses jeux de test,
+    # Claire démarre vide. Les deux fichiers sont distincts.
+    if not os.path.exists(state_path("demo")):
+        write_state("demo", seed_demo_state())
+    if not os.path.exists(state_path("Claire")):
+        write_state("Claire", {"customGames": [], "favorites": [], "hiddenIds": []})
     return users
 
 
