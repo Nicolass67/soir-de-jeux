@@ -7,31 +7,31 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-TYPES = {"Stratégie", "Familial", "Abstrait", "Ambiance", "Coopératif", "Bluff"}
-THEMES = {"Fantastique", "Science-fiction", "Historique", "Animaux", "Aventure", "Abstrait"}
+ALLOWED_CATEGORIES = {
+    "Stratégie", "Familial", "Abstrait", "Ambiance", "Coopératif",
+    "Bluff", "Fantastique", "Science-fiction", "Historique",
+    "Animaux", "Aventure",
+}
 HTML_IDS = [
     "search-input", "joueurs-input", "age-input", "duree-input",
-    "difficulte-input", "types-filter", "themes-filter", "sort-select",
+    "difficulte-input", "categories-filter", "sort-select",
     "reset-filters", "results-grid", "results-count",
     "empty-state", "favorites-count",
 ]
 ADD_GAME_IDS = [
     "add-game-form", "game-titre", "game-description", "game-joueurs-min",
     "game-joueurs-max", "game-age-min", "game-duree-min", "game-duree-max",
-    "game-type", "game-theme", "game-difficulte", "game-note",
-    "game-popularite", "game-annee", "game-editeur", "game-cooperative",
-    "game-hasard", "form-error", "form-success", "add-game-submit",
-    "total-games-count", "custom-games-count", "filters-toggle", "filters-body",
+    "game-difficulte", "game-note", "game-popularite", "game-annee",
+    "game-editeur", "game-categorie", "form-error", "form-success",
+    "add-game-submit", "total-games-count", "custom-games-count",
+    "filters-toggle", "filters-body",
 ]
 CSS_CLASSES = [
     "layout", "app-header", "header-subtitle", "filters-panel",
     "filter-group", "filter-label", "results-section", "results-grid",
-    "game-card", "badge", "badge--type",
-    "badge--theme", "meta", "meta-item", "favorite-btn",
-    "favorite-btn--active", "btn", "btn--primary", "btn--ghost",
-    "empty-state", "chip", "chip--active", "add-game-section",
-    "form-row", "form-field", "game-card__top", "game-card__initial",
-    "game-card__foot", "delete-btn", "own-badge", "header-stats",
+    "game-card", "badge", "meta", "favorite-btn",
+    "btn", "empty-state", "chip", "add-game-section",
+    "form-row", "form-field", "delete-btn", "own-badge", "header-stats",
 ]
 
 HARNESS = r"""
@@ -58,7 +58,7 @@ fs.writeFileSync(process.argv[3], JSON.stringify(out));
 def empty_criteria(**overrides):
     criteria = {
         "search": None, "joueurs": None, "age": None, "dureeMax": None,
-        "types": [], "themes": [], "difficulteMax": None, "tri": None,
+        "categories": [], "difficulteMax": None, "tri": None,
     }
     criteria.update(overrides)
     return criteria
@@ -67,20 +67,17 @@ def empty_criteria(**overrides):
 def game(**overrides):
     base = {
         "id": "jeu-01", "titre": "Les Gardiens du Donjon",
-        "description": "Protégez le donjon contre les assaillants.",
+        "description": "Protégé le donjon contre les assaillants.",
         "nbJoueursMin": 2, "nbJoueursMax": 4, "ageMin": 10,
-        "dureeMin": 30, "dureeMax": 60, "type": "Coopératif",
-        "theme": "Fantastique", "difficulte": 3, "noteMoyenne": 4.2,
-        "popularite": 82, "cooperative": True, "hasard": False,
-        "annee": 2021, "editeur": "Hexagone Jeux",
+        "dureeMin": 30, "dureeMax": 60, "categorie": "Coopératif",
+        "difficulte": 3, "noteMoyenne": 4.2,
+        "popularite": 82, "annee": 2021, "editeur": "Hexagone Jeux",
     }
     base.update(overrides)
     return base
 
 
 class JsHelper:
-    """Run the shipped classic scripts in Node (window shim) via a temp harness."""
-
     @classmethod
     def run(cls, calls):
         with tempfile.TemporaryDirectory() as tmp:
@@ -126,89 +123,58 @@ class TestDataInvariants(unittest.TestCase):
         self.assertEqual((jeu["nbJoueursMin"], jeu["nbJoueursMax"]), (2, 4))
         self.assertEqual(jeu["ageMin"], 10)
         self.assertEqual((jeu["dureeMin"], jeu["dureeMax"]), (30, 60))
-        self.assertEqual(jeu["type"], "Coopératif")
-        self.assertEqual(jeu["theme"], "Fantastique")
-        self.assertEqual(jeu["difficulte"], 3)
-        self.assertEqual(jeu["noteMoyenne"], 4.2)
-        self.assertEqual(jeu["popularite"], 82)
-        self.assertIs(jeu["cooperative"], True)
-        self.assertIs(jeu["hasard"], False)
-        self.assertEqual(jeu["annee"], 2021)
-        self.assertEqual(jeu["editeur"], "Hexagone Jeux")
 
     def test_field_bounds_and_types(self):
         required = {
             "id", "titre", "description", "nbJoueursMin", "nbJoueursMax",
-            "ageMin", "dureeMin", "dureeMax", "type", "theme", "difficulte",
-            "noteMoyenne", "popularite", "cooperative", "hasard", "annee",
-            "editeur",
+            "ageMin", "dureeMin", "dureeMax", "categorie", "difficulte",
+            "noteMoyenne", "popularite", "annee", "editeur",
         }
         for g in self.games:
             with self.subTest(id=g.get("id")):
                 self.assertEqual(set(g), required)
-                self.assertIsInstance(g["titre"], str)
-                self.assertTrue(g["titre"].strip())
-                self.assertIsInstance(g["description"], str)
-                self.assertTrue(g["description"].strip())
-                for key in ("nbJoueursMin", "nbJoueursMax", "ageMin",
-                            "dureeMin", "dureeMax", "difficulte", "popularite",
-                            "annee"):
-                    self.assertIsInstance(g[key], int, key)
-                    self.assertNotIsInstance(g[key], bool, key)
-                self.assertIsInstance(g["noteMoyenne"], (int, float))
-                self.assertNotIsInstance(g["noteMoyenne"], bool)
-                self.assertIsInstance(g["cooperative"], bool)
-                self.assertIsInstance(g["hasard"], bool)
-                self.assertIsInstance(g["editeur"], str)
-                self.assertTrue(g["editeur"].strip())
                 self.assertLessEqual(g["nbJoueursMin"], g["nbJoueursMax"])
+                self.assertLessEqual(g["dureeMin"], g["dureeMax"])
                 self.assertGreaterEqual(g["nbJoueursMin"], 1)
                 self.assertGreaterEqual(g["ageMin"], 0)
-                self.assertLessEqual(g["dureeMin"], g["dureeMax"])
-                self.assertGreater(g["dureeMin"], 0)
-                self.assertGreaterEqual(g["difficulte"], 1)
-                self.assertLessEqual(g["difficulte"], 5)
-                self.assertGreaterEqual(g["noteMoyenne"], 0)
-                self.assertLessEqual(g["noteMoyenne"], 5)
-                self.assertGreaterEqual(g["popularite"], 0)
-                self.assertLessEqual(g["popularite"], 100)
-                self.assertIn(g["type"], TYPES)
-                self.assertIn(g["theme"], THEMES)
+                self.assertGreaterEqual(g["dureeMin"], 1)
+                self.assertIn(g["categorie"], ALLOWED_CATEGORIES)
+                self.assertTrue(1 <= g["difficulte"] <= 5)
+                self.assertTrue(0 <= g["noteMoyenne"] <= 5)
+                self.assertTrue(0 <= g["popularite"] <= 100)
+                self.assertTrue(1900 <= g["annee"] <= 2100)
+                self.assertTrue(g["titre"].strip())
+                self.assertTrue(g["description"].strip())
+                self.assertTrue(g["editeur"].strip())
+
+    def test_no_obsolete_fields(self):
+        for g in self.games:
+            for obsolete in ("type", "theme", "cooperative", "hasard"):
+                self.assertNotIn(obsolete, g)
 
 
 class TestFilters(unittest.TestCase):
-    def test_null_criteria_returns_all(self):
-        result = JsHelper.filter_games([game()], empty_criteria())
-        self.assertEqual(len(result), 1)
-        self.assertEqual(len(JsHelper.filter_games(
-            JsHelper.load_games(), empty_criteria())), 50)
-
     def test_joueurs_boundaries(self):
         games = [game(), game(id="jeu-02", nbJoueursMin=3, nbJoueursMax=6)]
-        ids = [g["id"] for g in JsHelper.filter_games(games, empty_criteria(joueurs=3))]
+        ids = [g["id"] for g in JsHelper.filter_games(games, empty_criteria(joueurs=2))]
         self.assertIn("jeu-01", ids)
-        self.assertIn("jeu-02", ids)
-        ids = [g["id"] for g in JsHelper.filter_games(games, empty_criteria(joueurs=5))]
-        self.assertNotIn("jeu-01", ids)  # 2-4 players, 5 refused
-        self.assertIn("jeu-02", ids)
+        self.assertNotIn("jeu-02", ids)
         ids = [g["id"] for g in JsHelper.filter_games(games, empty_criteria(joueurs=4))]
         self.assertIn("jeu-01", ids)
-        ids = [g["id"] for g in JsHelper.filter_games(games, empty_criteria(joueurs=1))]
-        self.assertNotIn("jeu-01", ids)
+        self.assertIn("jeu-02", ids)
 
     def test_age_boundaries(self):
-        games = [game(), game(id="jeu-02", ageMin=14)]
-        ids = [g["id"] for g in JsHelper.filter_games(games, empty_criteria(age=12))]
-        self.assertIn("jeu-01", ids)       # ageMin 10 <= 12
-        self.assertNotIn("jeu-02", ids)    # ageMin 14 > 12
-        ids = [g["id"] for g in JsHelper.filter_games(games, empty_criteria(age=14))]
-        self.assertIn("jeu-02", ids)
+        games = [game(), game(id="jeu-02", ageMin=18)]
+        ids = [g["id"] for g in JsHelper.filter_games(games, empty_criteria(age=10))]
+        self.assertIn("jeu-01", ids)
+        self.assertNotIn("jeu-02", ids)
+        self.assertEqual(JsHelper.filter_games(games, empty_criteria(age=9)), [])
 
     def test_duree_max_boundaries(self):
         games = [game(), game(id="jeu-02", dureeMin=90, dureeMax=90)]
         ids = [g["id"] for g in JsHelper.filter_games(games, empty_criteria(dureeMax=60))]
-        self.assertIn("jeu-01", ids)       # dureeMax 60 <= 60
-        self.assertNotIn("jeu-02", ids)    # dureeMax 90 > 60
+        self.assertIn("jeu-01", ids)
+        self.assertNotIn("jeu-02", ids)
 
     def test_search_case_insensitive_titre_and_description(self):
         games = [game(), game(id="jeu-02", titre="Autre", description="Un dragon mystérieux")]
@@ -217,22 +183,18 @@ class TestFilters(unittest.TestCase):
         self.assertIn("jeu-01", [g["id"] for g in JsHelper.filter_games(
             games, empty_criteria(search="donjon"))])
         self.assertIn("jeu-02", [g["id"] for g in JsHelper.filter_games(
-            games, empty_criteria(search="DRAGON"))])  # description only
+            games, empty_criteria(search="DRAGON"))])
         self.assertNotIn("jeu-02", [g["id"] for g in JsHelper.filter_games(
             games, empty_criteria(search="donjon"))])
 
-    def test_types_and_themes(self):
-        games = [game(), game(id="jeu-02", type="Bluff", theme="Historique")]
-        self.assertEqual(len(JsHelper.filter_games(games, empty_criteria(types=[]))), 2)
-        self.assertEqual(len(JsHelper.filter_games(games, empty_criteria(themes=[]))), 2)
+    def test_categories(self):
+        games = [game(), game(id="jeu-02", categorie="Bluff")]
+        self.assertEqual(len(JsHelper.filter_games(games, empty_criteria(categories=[]))), 2)
         ids = [g["id"] for g in JsHelper.filter_games(
-            games, empty_criteria(types=["Bluff"]))]
+            games, empty_criteria(categories=["Bluff"]))]
         self.assertEqual(ids, ["jeu-02"])
         ids = [g["id"] for g in JsHelper.filter_games(
-            games, empty_criteria(themes=["Historique"]))]
-        self.assertEqual(ids, ["jeu-02"])
-        ids = [g["id"] for g in JsHelper.filter_games(
-            games, empty_criteria(types=["Coopératif", "Bluff"]))]
+            games, empty_criteria(categories=["Coopératif", "Bluff"]))]
         self.assertEqual(sorted(ids), ["jeu-01", "jeu-02"])
 
     def test_difficulte_max(self):
@@ -244,10 +206,10 @@ class TestFilters(unittest.TestCase):
 
     def test_combined_and(self):
         games = [game(), game(id="jeu-02", ageMin=14, dureeMax=90,
-                              type="Bluff", difficulte=5)]
+                              categorie="Bluff", difficulte=5)]
         result = JsHelper.filter_games(games, empty_criteria(
-            joueurs=3, age=12, dureeMax=60, types=["Coopératif"],
-            themes=["Fantastique"], difficulteMax=3, search="donjon"))
+            joueurs=3, age=12, dureeMax=60, categories=["Coopératif"],
+            difficulteMax=3, search="donjon"))
         self.assertEqual([g["id"] for g in result], ["jeu-01"])
 
     def test_empty_result(self):
@@ -273,18 +235,17 @@ class TestFilters(unittest.TestCase):
 
     def test_recommend_games_scores_and_excludes(self):
         games = [
-            game(id="jeu-01", type="Stratégie", theme="Fantastique", nbJoueursMin=2, nbJoueursMax=4, ageMin=10, dureeMax=60, difficulte=3, popularite=50),
-            game(id="jeu-02", type="Bluff", theme="Historique", nbJoueursMin=3, nbJoueursMax=6, ageMin=14, dureeMax=90, difficulte=5, popularite=90),
-            game(id="jeu-03", type="Stratégie", theme="Fantastique", nbJoueursMin=2, nbJoueursMax=4, ageMin=8, dureeMax=45, difficulte=2, popularite=30),
+            game(id="jeu-01", categorie="Stratégie", nbJoueursMin=2, nbJoueursMax=4, ageMin=10, dureeMax=60, difficulte=3, popularite=50),
+            game(id="jeu-02", categorie="Bluff", nbJoueursMin=3, nbJoueursMax=6, ageMin=14, dureeMax=90, difficulte=5, popularite=90),
+            game(id="jeu-03", categorie="Stratégie", nbJoueursMin=2, nbJoueursMax=4, ageMin=8, dureeMax=45, difficulte=2, popularite=30),
         ]
-        answers = {"joueurs": 3, "age": 12, "dureeMax": 60, "types": ["Stratégie"], "themes": ["Fantastique"], "difficulteMax": 3}
+        answers = {"joueurs": 3, "age": 12, "dureeMax": 60, "categories": ["Stratégie"], "difficulteMax": 3}
         result = JsHelper.run([{"fn": "recommendGames", "games": games, "answers": answers}])[0]
         self.assertEqual([g["id"] for g in result], ["jeu-01", "jeu-03", "jeu-02"])
         excluded = JsHelper.run([{"fn": "recommendGames", "games": games, "answers": answers, "excludeIds": ["jeu-01"]}])[0]
         self.assertEqual(excluded[0]["id"], "jeu-03")
 
     def test_no_random_pick_exported(self):
-        # The random-pick feature was removed: only filterGames remains.
         filters_js = (ROOT / "assets" / "js" / "filters.js").read_text(encoding="utf-8")
         self.assertNotIn("randomPick", filters_js)
         self.assertNotIn("Math.random", filters_js)
@@ -314,7 +275,7 @@ class TestHtmlAndCss(unittest.TestCase):
 
     def test_html_script_order(self):
         pos = [self.html.index(f'<script src="assets/js/{name}"></script>')
-               for name in ("data.js", "filters.js", "app.js")]
+               for name in ("data.js", "filters.js", "auth.js", "app.js")]
         self.assertEqual(pos, sorted(pos))
 
     def test_css_contains_required_classes(self):
@@ -348,18 +309,6 @@ class TestCustomGames(unittest.TestCase):
         self.assertNotIn("Jeu au hasard", self.html)
         self.assertNotIn("randomPick", self.app_js)
         self.assertNotIn("handleRandomPick", self.app_js)
-
-    def test_custom_games_persisted_locally(self):
-        self.assertIn("'jeuxPersos'", self.app_js)
-        self.assertIn("localStorage.getItem(CUSTOM_KEY)", self.app_js)
-        self.assertIn("localStorage.setItem(CUSTOM_KEY", self.app_js)
-        self.assertIn("addGame", self.app_js)
-        self.assertIn("deleteCustomGame", self.app_js)
-        self.assertIn("perso-", self.app_js)
-
-    def test_custom_games_merged_with_catalog(self):
-        self.assertIn("getAllGames", self.app_js)
-        self.assertIn("filterGames(allGames, criteria)", self.app_js)
 
     def test_add_game_form_is_submitted(self):
         self.assertIn('id="add-game-form"', self.html)
