@@ -100,6 +100,16 @@
     });
   }
 
+  function showLogoutConfirm() {
+    var el = getElement('logout-confirm');
+    if (el) el.removeAttribute('hidden');
+  }
+
+  function hideLogoutConfirm() {
+    var el = getElement('logout-confirm');
+    if (el) el.setAttribute('hidden', '');
+  }
+
   function logout() {
     return api('/api/logout', { method: 'POST' })
       .catch(function () { /* Déconnexion locale même si le serveur est absent. */ })
@@ -167,11 +177,19 @@
     }
     var logoutBtn = getElement('auth-logout');
     if (logoutBtn) {
-      logoutBtn.addEventListener('click', function () { logout(); });
+      logoutBtn.addEventListener('click', function () { showLogoutConfirm(); });
     }
     var logoutFooter = getElement('auth-logout-footer');
     if (logoutFooter) {
-      logoutFooter.addEventListener('click', function () { logout(); });
+      logoutFooter.addEventListener('click', function () { showLogoutConfirm(); });
+    }
+    var confirmYes = getElement('logout-confirm-yes');
+    if (confirmYes) {
+      confirmYes.addEventListener('click', function () { hideLogoutConfirm(); logout(); });
+    }
+    var confirmNo = getElement('logout-confirm-no');
+    if (confirmNo) {
+      confirmNo.addEventListener('click', function () { hideLogoutConfirm(); });
     }
     checkVersion();
     var toggleChange = getElement('auth-change-toggle');

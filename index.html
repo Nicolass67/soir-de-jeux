@@ -9,6 +9,15 @@
 </head>
 <body class="auth-locked">
 
+<div id="logout-confirm" class="auth-overlay" hidden>
+  <div class="auth-card" role="dialog" aria-labelledby="logout-title">
+    <h2 id="logout-title">Se déconnecter ?</h2>
+    <p>Tu vas quitter ta session. Tu pourras te reconnecter ensuite.</p>
+    <button type="button" id="logout-confirm-yes" class="btn btn--primary btn--big">Se déconnecter</button>
+    <button type="button" id="logout-confirm-no" class="btn btn--ghost">Annuler</button>
+  </div>
+</div>
+
 <div id="auth-overlay" class="auth-overlay">
   <div class="auth-card" role="dialog" aria-labelledby="auth-title">
     <p class="eyebrow">Accès privé</p>
@@ -49,7 +58,7 @@
     <button type="button" class="nav-btn" data-view="search">Chercher un jeu</button>
     <button type="button" class="nav-btn" data-view="add">Ajouter un jeu</button>
     <button type="button" class="nav-btn" data-view="catalog">Catalogue</button>
-    <button type="button" id="auth-logout" class="nav-btn" hidden>Déconnexion</button>
+    <button type="button" id="auth-logout" class="nav-btn" hidden><span aria-hidden="true">🚪</span> Déconnexion</button>
   </div>
   <button type="button" class="theme-toggle-btn theme-toggle-btn--compact" aria-pressed="false" aria-label="Basculer le mode sombre"><span class="theme-toggle-icon" aria-hidden="true">◐</span><span class="theme-toggle-text">Mode sombre</span></button>
 </nav>
