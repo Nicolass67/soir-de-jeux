@@ -402,6 +402,7 @@ input::placeholder, textarea::placeholder { color: #9a9478; }
 .auth-overlay { position: fixed; inset: 0; z-index: 50; background: var(--forest); display: flex; align-items: center; justify-content: center; padding: 20px; }
 .auth-overlay[hidden] { display: none; }
 body.auth-locked { overflow: hidden; }
+body.auth-locked .mobile-nav { display: none !important; }
 .auth-card { width: min(420px, 100%); background: var(--paper); border-radius: 12px; padding: 28px; display: flex; flex-direction: column; gap: 14px; }
 .auth-card .form-field { display: flex; flex-direction: column; gap: 6px; }
 .auth-card .form-field span { font-weight: 600; }

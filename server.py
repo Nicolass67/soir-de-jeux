@@ -558,93 +558,140 @@ def _bgg_search(query):
 
 
 def search_board_games(query):
-    """Recherche sur Internet et retourne des fiches pré-remplies.
+    """Recherche via The Board Game Database.
 
-    Source principale : l'API XML officielle de BoardGameGeek (base mondiale
-    dédiée aux jeux de société, gratuite, sans clé). Secours : Wikipédia
-    EN + FR, classée par proximité du titre.
+    Utilise https://api.theboardgamedb.com/v1/search puis /v1/games/ID.
+    Les réponses sont mises en cache sur disque (server_data/tbgdb_cache.json)
+    pour ne pas dépasser la limite de 250 req/semaine.
     """
     key = query.strip().lower()
     cached = _SEARCH_CACHE.get(key)
     if cached and time.time() - cached[0] < 600:
         return cached[1]
-    bgg_results = _bgg_search(query)
-    if bgg_results:
-        _SEARCH_CACHE[key] = (time.time(), bgg_results)
-        return bgg_results
-    results = []
-    seen = set()
-
-    def add(lang, title):
-        base = re.sub(r"\s*\([^)]*\)\s*$", "", title).strip().lower()
-        if base in seen:
-            return
-        seen.add(base)
+    cache_file = os.path.join(DATA_DIR, "tbgdb_cache.json")
+    os.makedirs(DATA_DIR, exist_ok=True)
+    def _load_disk():
         try:
-            candidate, score = _enrich_candidate(lang, title)
+            with open(cache_file, encoding="utf-8") as fh:
+                return json.load(fh)
         except Exception:
-            return
-        if score < 2:
-            return
-        results.append(candidate)
-
-    # 1) Plein texte : FR d'abord (utilisateurs francophones), puis EN.
-    # Le score combine : proximité du titre, langue, contenu « jeu de société ».
-    scored = []
-    query_words = [w for w in re.findall(r"[a-z0-9]+", key) if len(w) > 1]
-    for lang in ("fr", "en"):
+            return {}
+    def _save_disk(d):
         try:
-            params = urllib.parse.urlencode({
-                "action": "query", "list": "search",
-                "srsearch": query,
-                "srnamespace": "0", "srlimit": "8", "srprop": "snippet",
-                "format": "json", "formatversion": "2",
-            })
-            hits = _wiki_get(f"https://{lang}.wikipedia.org/w/api.php?{params}").get("query", {}).get("search", [])
+            tmp = cache_file + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(d, fh)
+            os.replace(tmp, cache_file)
         except Exception:
+            pass
+    def _fetch(url):
+        disk = _load_disk()
+        if url in disk:
+            return disk[url]
+        req = urllib.request.Request(url, headers={"User-Agent": "SoirDeJeux/1.0"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        disk[url] = data
+        _save_disk(disk)
+        return data
+    try:
+        search_url = "https://api.theboardgamedb.com/v1/search?q=" + urllib.parse.quote(query.strip()) + "&lang=fr"
+        payload = _fetch(search_url)
+    except Exception:
+        _SEARCH_CACHE[key] = (time.time(), [])
+        return []
+    entries = payload.get("data") or []
+    if not entries:
+        _SEARCH_CACHE[key] = (time.time(), [])
+        return []
+    chosen = None
+    for e in entries:
+        if e.get("kind") == "expansion":
             continue
-        for hit in hits:
-            title = hit.get("title", "")
-            if not title:
-                continue
-            snippet = (hit.get("snippet", "") + " " + title).lower()
-            score = difflib.SequenceMatcher(None, key, title.lower()).ratio()
-            if title.lower() == key:
-                score += 1.0
-            elif query_words and all(w in title.lower() for w in query_words):
-                score += 0.5
-            if _is_board_game_text(snippet):
-                score += 0.5
-            if "(board game)" in title.lower() or "(jeu)" in title.lower() or "(jeu de société)" in title.lower():
-                score += 1.0  # Article dédié au jeu, pas la page d'homonymie.
-            if lang == "fr":
-                score += 0.25  # Préférer le français pour l'utilisateur.
-            scored.append((score, lang, title))
-    # Enrichissement : on ne garde que les articles avec de vraies données
-    # (joueurs / durée dans l'infobox). Tri par qualité des données puis score.
-    candidates = []
-    for _, lang, title in sorted(scored, key=lambda x: -x[0])[:3]:
-        dedup_key = f"{lang}:{title.lower()}"
-        if dedup_key in seen:
-            continue
-        seen.add(dedup_key)
-        try:
-            candidate, score = _enrich_candidate(lang, title)
-        except Exception:
-            continue
-        if score < 2:
-            continue
-        candidates.append((score, candidate))
-    candidates.sort(key=lambda pair: -pair[0])
-    results = [candidate for _, candidate in candidates[:5]]
-    # 2) Secours : titre exact tapé à l'identique (FR d'abord).
-    if not results:
-        for lang, title in (("fr", query), ("en", query)):
-            add(lang, title)
-            if results:
+        nm = (e.get("name") or "").strip().lower()
+        onm = (e.get("originalName") or "").strip().lower()
+        if nm == key or onm == key:
+            chosen = e
+            break
+    if chosen is None:
+        for e in entries:
+            if e.get("kind") != "expansion":
+                chosen = e
                 break
-    _SEARCH_CACHE[key] = (time.time(), results)
-    return results
+    if chosen is None:
+        _SEARCH_CACHE[key] = (time.time(), [])
+        return []
+    gid = chosen.get("id")
+    if not gid:
+        _SEARCH_CACHE[key] = (time.time(), [])
+        return []
+    try:
+        detail = _fetch(f"https://api.theboardgamedb.com/v1/games/{gid}?lang=fr")
+        d = detail.get("data") or {}
+    except Exception:
+        d = None
+    if not d:
+        cand = {"titre": chosen.get("name") or chosen.get("originalName") or query.strip(), "source": "https://theboardgamedb.com/fr"}
+        if isinstance(chosen.get("yearPublished"), int):
+            cand["annee"] = chosen["yearPublished"]
+        pl = chosen.get("players") or {}
+        if isinstance(pl.get("min"), int):
+            cand["nbJoueursMin"] = pl["min"]
+        if isinstance(pl.get("max"), int):
+            cand["nbJoueursMax"] = pl["max"]
+        _SEARCH_CACHE[key] = (time.time(), [cand])
+        return [cand]
+    cand = {"titre": d.get("name") or d.get("originalName") or chosen.get("name") or query.strip(), "source": "https://theboardgamedb.com/fr"}
+    if isinstance(d.get("yearPublished"), int):
+        cand["annee"] = d["yearPublished"]
+    pl = d.get("players") or {}
+    if isinstance(pl.get("min"), int):
+        cand["nbJoueursMin"] = pl["min"]
+    if isinstance(pl.get("max"), int):
+        cand["nbJoueursMax"] = pl["max"]
+    desc = None
+    for k in ("description", "descriptionFr", "description_fr"):
+        v = d.get(k)
+        if isinstance(v, str) and v.strip():
+            desc = v.strip()
+            break
+    if desc:
+        cand["description"] = desc[:600]
+    dur = None
+    for k in ("playingTime", "playing_time", "duration", "minPlayingTime", "maxPlayingTime"):
+        if isinstance(d.get(k), int):
+            dur = d[k]
+            break
+    if dur is None:
+        for k in ("playingTime", "duration"):
+            v = d.get(k)
+            if isinstance(v, dict):
+                for kk in ("min", "max"):
+                    if isinstance(v.get(kk), int):
+                        dur = v[kk]
+                        break
+                if dur is not None:
+                    break
+    if isinstance(dur, int) and dur > 0:
+        cand["dureeMin"] = dur
+        cand["dureeMax"] = dur
+    try:
+        comp = d.get("complexity") or {}
+        avg = comp.get("average") if isinstance(comp, dict) else None
+        if isinstance(avg, (int, float)):
+            if avg >= 4.0:
+                cand["difficulte"] = 5
+            elif avg >= 3.0:
+                cand["difficulte"] = 4
+            elif avg >= 2.0:
+                cand["difficulte"] = 3
+            else:
+                cand["difficulte"] = 2
+    except Exception:
+        pass
+    _SEARCH_CACHE[key] = (time.time(), [cand])
+    return [cand]
+
 
 
 class Handler(SimpleHTTPRequestHandler):

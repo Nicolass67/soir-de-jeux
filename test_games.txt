@@ -1,0 +1,100 @@
+Catan
+Monopoly
+Uno
+Poker
+Chess
+Checkers
+Backgammon
+Scrabble
+Risk
+Clue
+Yahtzee
+Connect 4
+Agricola
+7 Wonders
+Ticket to Ride
+Carcassonne
+Dominion
+Pandemic
+Splendor
+Dixit
+Code Names
+Exploding Kittens
+King of Tokyo
+Hive
+Munchkin
+Gloomhaven
+Terraforming Mars
+Spirit Island
+Root
+Brass: Birmingham
+Star Realms
+Bananagrams
+Twister
+Pictionary
+Apples to Apples
+Cards Against Humanity
+Set
+Battleship
+Tic Tac Toe
+Sudoku
+Minesweeper
+Bridge
+Blackjack
+Baccarat
+Roulette
+Bingo
+Craps
+Othello
+Reversi
+Pretzel
+Gulo
+Pillards
+Chinchilla
+Haggis
+Eldorado
+Barbarossa
+Tigris
+Witch
+Museum
+Vikings
+Shanghai
+Dali
+Dead Man
+Blood
+Sushi
+Pirate
+Warrior
+Thief
+Burglar
+Riddle
+Fables
+Grimoire
+Tangram
+Rubik
+Magic
+Zoo
+Dessert
+Potion
+Jungle
+Dragon
+King
+Escape
+Desperate
+Forbidden
+Cockroach
+Killer
+Wanted
+Go
+Mahjong
+Fishing
+Archery
+Darts
+Bowling
+Billiards
+Cluedo
+Ludo
+Hickory
+J
+K
+L
