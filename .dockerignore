@@ -1,0 +1,7 @@
+.git
+__pycache__
+*.pyc
+server_data/
+.env
+tunnel.log
+tunnel.err
