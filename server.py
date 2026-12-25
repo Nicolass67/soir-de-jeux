@@ -639,6 +639,28 @@ def search_board_games(query):
             cand["nbJoueursMin"] = pl["min"]
         if isinstance(pl.get("max"), int):
             cand["nbJoueursMax"] = pl["max"]
+        if isinstance(chosen.get("image"), str) and chosen["image"].strip():
+            img = chosen["image"].strip()
+            if img.startswith("/"):
+                img = "https://api.theboardgamedb.com" + img
+            cand["image"] = img
+        r = chosen.get("rating") or {}
+        if isinstance(r, dict) and isinstance(r.get("average"), (int, float)):
+            cand["noteMoyenne"] = round(r["average"] / 2.0, 1)
+        if isinstance(chosen.get("overallRank"), int):
+            rank = chosen["overallRank"]
+            if rank <= 10:
+                cand["popularite"] = 100
+            elif rank <= 50:
+                cand["popularite"] = 90
+            elif rank <= 100:
+                cand["popularite"] = 80
+            elif rank <= 500:
+                cand["popularite"] = 60
+            elif rank <= 1000:
+                cand["popularite"] = 40
+            else:
+                cand["popularite"] = 20
         _SEARCH_CACHE[key] = (time.time(), [cand])
         return [cand]
     cand = {"titre": d.get("name") or d.get("originalName") or chosen.get("name") or query.strip(), "source": "https://theboardgamedb.com/fr"}
@@ -656,25 +678,65 @@ def search_board_games(query):
             desc = v.strip()
             break
     if desc:
-        cand["description"] = desc[:600]
-    dur = None
-    for k in ("playingTime", "playing_time", "duration", "minPlayingTime", "maxPlayingTime"):
-        if isinstance(d.get(k), int):
-            dur = d[k]
-            break
-    if dur is None:
-        for k in ("playingTime", "duration"):
-            v = d.get(k)
-            if isinstance(v, dict):
-                for kk in ("min", "max"):
-                    if isinstance(v.get(kk), int):
-                        dur = v[kk]
-                        break
-                if dur is not None:
-                    break
-    if isinstance(dur, int) and dur > 0:
-        cand["dureeMin"] = dur
-        cand["dureeMax"] = dur
+        cleaned = "".join(ch for ch in desc if ch not in "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x0b\x0c\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f" and ord(ch) not in (0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x2028, 0x2029, 0xfeff) and not (0xfe00 <= ord(ch) <= 0xfe0f))
+        cleaned = cleaned.replace("\r", " ").replace("\n", " ").strip()
+        cleaned = re.sub(r"\s+", " ", cleaned)
+        if cleaned:
+            cand["description"] = cleaned[:600]
+    pt = d.get("playtime") or {}
+    if isinstance(pt, dict):
+        if isinstance(pt.get("min"), int) and pt["min"] > 0:
+            cand["dureeMin"] = pt["min"]
+        if isinstance(pt.get("max"), int) and pt["max"] > 0:
+            cand["dureeMax"] = pt["max"]
+        if "dureeMin" not in cand and "dureeMax" not in cand:
+            pass
+        elif "dureeMin" in cand and "dureeMax" not in cand:
+            cand["dureeMax"] = cand["dureeMin"]
+        elif "dureeMax" in cand and "dureeMin" not in cand:
+            cand["dureeMin"] = cand["dureeMax"]
+    if isinstance(d.get("minAge"), int) and d["minAge"] >= 0:
+        cand["ageMin"] = d["minAge"]
+    r = d.get("rating") or {}
+    if isinstance(r, dict) and isinstance(r.get("average"), (int, float)):
+        cand["noteMoyenne"] = round(r["average"] / 2.0, 1)
+    if isinstance(d.get("overallRank"), int):
+        rank = d["overallRank"]
+        if rank <= 10:
+            cand["popularite"] = 100
+        elif rank <= 50:
+            cand["popularite"] = 90
+        elif rank <= 100:
+            cand["popularite"] = 80
+        elif rank <= 500:
+            cand["popularite"] = 60
+        elif rank <= 1000:
+            cand["popularite"] = 40
+        else:
+            cand["popularite"] = 20
+    elif isinstance(r, dict) and isinstance(r.get("count"), int):
+        cnt = r["count"]
+        if cnt >= 100:
+            cand["popularite"] = 90
+        elif cnt >= 50:
+            cand["popularite"] = 70
+        elif cnt >= 10:
+            cand["popularite"] = 50
+        else:
+            cand["popularite"] = 30
+    if isinstance(d.get("image"), str) and d["image"].strip():
+        img = d["image"].strip()
+        if img.startswith("/"):
+            img = "https://api.theboardgamedb.com" + img
+        cand["image"] = img
+    op = d.get("originalPublisher")
+    if isinstance(op, dict) and isinstance(op.get("name"), str) and op["name"].strip():
+        cand["editeur"] = op["name"].strip()
+    else:
+        credits_tmp = d.get("credits") or {}
+        pubs = credits_tmp.get("publishers") or []
+        if pubs and isinstance(pubs[0], dict) and isinstance(pubs[0].get("name"), str) and pubs[0]["name"].strip():
+            cand["editeur"] = pubs[0]["name"].strip()
     try:
         comp = d.get("complexity") or {}
         avg = comp.get("average") if isinstance(comp, dict) else None
@@ -689,6 +751,47 @@ def search_board_games(query):
                 cand["difficulte"] = 2
     except Exception:
         pass
+    credits = d.get("credits") or {}
+    cat_slugs = []
+    mech_slugs = []
+    if isinstance(credits, dict):
+        for item in credits.get("categories") or []:
+            if isinstance(item, dict) and isinstance(item.get("slug"), str):
+                cat_slugs.append(item["slug"].lower())
+        for item in credits.get("mechanics") or []:
+            if isinstance(item, dict) and isinstance(item.get("slug"), str):
+                mech_slugs.append(item["slug"].lower())
+    all_slugs = cat_slugs + mech_slugs
+    is_coop = any("cooperative" in s or "coop" in s for s in all_slugs)
+    if is_coop:
+        cand["cooperative"] = True
+    is_random = any("dice" in s or "random" in s or "chance" in s for s in mech_slugs)
+    if is_random:
+        cand["hasard"] = True
+    if any(s in ("bluffing", "bluff", "deception") or "bluff" in s for s in cat_slugs):
+        cand["type"] = "Bluff"
+    elif is_coop:
+        cand["type"] = "Coopératif"
+    elif any(s in ("party", "party-game", "social", "ambiance") or "party" in s or "social" in s for s in cat_slugs):
+        cand["type"] = "Ambiance"
+    elif any(s in ("abstract", "abstract-game", "pure-abstract") for s in cat_slugs):
+        cand["type"] = "Abstrait"
+    elif any(s in ("strategy", "economic", "civilization", "wargame", "military", "tactics", "strategy-game") or "strategy" in s for s in cat_slugs):
+        cand["type"] = "Stratégie"
+    elif any(s in ("family", "family-game") for s in cat_slugs):
+        cand["type"] = "Familial"
+    if any("fantasy" in s or "magic" in s or "fantastique" in s for s in cat_slugs):
+        cand["theme"] = "Fantastique"
+    elif any("sci-fi" in s or "science-fiction" in s or "science" in s for s in cat_slugs):
+        cand["theme"] = "Science-fiction"
+    elif any("historical" in s or "history" in s or "historique" in s for s in cat_slugs):
+        cand["theme"] = "Historique"
+    elif any("animal" in s or "zoo" in s for s in cat_slugs):
+        cand["theme"] = "Animaux"
+    elif any("adventure" in s or "aventure" in s for s in cat_slugs):
+        cand["theme"] = "Aventure"
+    elif any(s in ("abstract", "abstract-game", "pure-abstract") for s in cat_slugs):
+        cand["theme"] = "Abstrait"
     _SEARCH_CACHE[key] = (time.time(), [cand])
     return [cand]
 

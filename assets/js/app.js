@@ -252,6 +252,15 @@
 
     var title = document.createElement('h3');
     title.textContent = game.titre || '';
+    if (game.image) {
+      var img = document.createElement('img');
+      img.src = game.image;
+      img.alt = game.titre || '';
+      img.className = 'game-card__img';
+      img.loading = 'lazy';
+      img.onerror = function () { this.remove(); };
+      card.appendChild(img);
+    }
 
     var description = document.createElement('p');
     description.textContent = game.description || '';
@@ -528,6 +537,13 @@
       return null;
     }
 
+    var rawImage = fieldValue('game-image');
+    if (!rawImage && editingId && isCustomGame(editingId)) {
+      var existingGames = loadCustomGames();
+      for (var e = 0; e < existingGames.length; e++) {
+        if (existingGames[e].id === editingId && existingGames[e].image) { rawImage = existingGames[e].image; }
+      }
+    }
     var game = {
       id: editingId && isCustomGame(editingId) ? editingId : 'perso-' + Date.now().toString(36),
       titre: values.titre,
@@ -547,6 +563,7 @@
       annee: values.annee,
       editeur: values.editeur
     };
+    if (rawImage) { game.image = rawImage; }
 
     var customGames = loadCustomGames();
     if (editingId && isCustomGame(editingId)) {
@@ -610,6 +627,7 @@
     setField('game-difficulte', game.difficulte);
     setField('game-note', game.noteMoyenne);
     setField('game-popularite', game.popularite);
+    setField('game-image', game.image || '');
     var coop = getElement('game-cooperative');
     if (coop) { coop.checked = !!game.cooperative; }
     var hasard = getElement('game-hasard');
@@ -946,6 +964,10 @@
     setField('game-type', candidate.type || '');
     setField('game-theme', candidate.theme || '');
     setField('game-difficulte', candidate.difficulte !== undefined ? candidate.difficulte : '');
+    setField('game-note', candidate.noteMoyenne !== undefined ? candidate.noteMoyenne : '');
+    setField('game-popularite', candidate.popularite !== undefined ? candidate.popularite : '');
+    setField('game-age-min', candidate.ageMin !== undefined ? candidate.ageMin : '');
+    setField('game-image', candidate.image || '');
     var coop = getElement('game-cooperative');
     if (coop) { coop.checked = !!candidate.cooperative; }
     var hasard = getElement('game-hasard');
@@ -996,6 +1018,14 @@
             if (c.type) { meta.push(c.type); }
             if (c.theme) { meta.push(c.theme); }
             var info = document.createElement('div');
+            if (c.image) {
+              var thumb = document.createElement('img');
+              thumb.src = c.image;
+              thumb.alt = c.titre || '';
+              thumb.className = 'web-search-thumb';
+              thumb.loading = 'lazy';
+              info.appendChild(thumb);
+            }
             var h = document.createElement('h4'); h.textContent = c.titre || '';
             var p = document.createElement('p'); p.textContent = (c.description || '').slice(0, 220);
             info.appendChild(h); info.appendChild(p);

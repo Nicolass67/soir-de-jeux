@@ -196,6 +196,8 @@ button, input, select, textarea { font: inherit; }
 .match-badge--perfect { background: var(--forest); color: #fff; }
 .match-badge--close { background: var(--amber-soft); color: var(--amber-text); }
 .game-card h3 { padding: 16px 18px 6px; }
+.game-card__img { display: block; width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; margin: 0 0 8px; }
+.web-search-thumb { display: block; max-width: 180px; max-height: 120px; object-fit: cover; border-radius: 8px; margin-bottom: 8px; }
 .game-card p { color: var(--muted); font-size: 0.95rem; padding: 0 18px 14px; }
 .meta {
   display: flex; flex-wrap: wrap; gap: 8px;
