@@ -46,8 +46,7 @@
       // Le cache local reste la source de repli.
     });
   }
-  var TYPES = ['Stratégie', 'Familial', 'Abstrait', 'Ambiance', 'Coopératif', 'Bluff'];
-  var THEMES = ['Fantastique', 'Science-fiction', 'Historique', 'Animaux', 'Aventure', 'Abstrait'];
+  var CATEGORIES = ['Stratégie', 'Familial', 'Abstrait', 'Ambiance', 'Coopératif', 'Bluff', 'Fantastique', 'Science-fiction', 'Historique', 'Animaux', 'Aventure'];
 
   function getElement(id) {
     return document.getElementById(id);
@@ -95,8 +94,7 @@
       joueurs: parseInteger(getElement('joueurs-input') ? getElement('joueurs-input').value : ''),
       age: parseInteger(getElement('age-input') ? getElement('age-input').value : ''),
       dureeMax: parseInteger(getElement('duree-input') ? getElement('duree-input').value : ''),
-      types: collectChips('types-filter'),
-      themes: collectChips('themes-filter'),
+      categories: collectChips('categories-filter'),
       difficulteMax: parseInteger(getElement('difficulte-input') ? getElement('difficulte-input').value : ''),
       tri: tri === '' ? null : tri
     };
@@ -133,7 +131,7 @@
       && typeof game.nbJoueursMin === 'number' && typeof game.nbJoueursMax === 'number'
       && typeof game.ageMin === 'number'
       && typeof game.dureeMin === 'number' && typeof game.dureeMax === 'number'
-      && typeof game.type === 'string' && typeof game.theme === 'string'
+      && typeof game.categorie === 'string'
       && typeof game.difficulte === 'number'
       && typeof game.noteMoyenne === 'number' && typeof game.popularite === 'number'
       && typeof game.annee === 'number' && typeof game.editeur === 'string';
@@ -225,8 +223,8 @@
     var card = document.createElement('article');
     card.className = 'game-card';
     card.setAttribute('data-id', game.id);
-    if (game.type) {
-      card.setAttribute('data-type', game.type);
+    if (game.categorie) {
+      card.setAttribute('data-categorie', game.categorie);
     }
 
     var top = document.createElement('div');
@@ -239,14 +237,10 @@
 
     var badges = document.createElement('div');
     badges.className = 'game-card__badges';
-    var typeBadge = document.createElement('span');
-    typeBadge.className = 'badge badge--type';
-    typeBadge.textContent = game.type || '';
-    var themeBadge = document.createElement('span');
-    themeBadge.className = 'badge badge--theme';
-    themeBadge.textContent = game.theme || '';
-    badges.appendChild(typeBadge);
-    badges.appendChild(themeBadge);
+    var catBadge = document.createElement('span');
+    catBadge.className = 'badge badge--type';
+    catBadge.textContent = game.categorie || '';
+    badges.appendChild(catBadge);
     top.appendChild(initial);
     top.appendChild(badges);
 
@@ -387,7 +381,7 @@
         el.value = '';
       }
     });
-    ['types-filter', 'themes-filter'].forEach(function (id) {
+    ['categories-filter'].forEach(function (id) {
       var container = getElement(id);
       if (container) {
         var chips = container.querySelectorAll('.chip--active');
@@ -522,8 +516,7 @@
       dureeMin: fieldInteger('game-duree-min', 30),
       dureeMax: fieldInteger('game-duree-max', 60),
       annee: fieldInteger('game-annee', new Date().getFullYear()),
-      type: fieldValue('game-type') || 'Familial',
-      theme: fieldValue('game-theme') || 'Aventure',
+      categorie: fieldValue('game-categorie') || 'Familial',
       difficulte: fieldInteger('game-difficulte', 3),
       noteMoyenne: fieldNumber('game-note', 4.0),
       popularite: fieldInteger('game-popularite', 50),
@@ -553,8 +546,7 @@
       ageMin: values.ageMin,
       dureeMin: values.dureeMin,
       dureeMax: values.dureeMax,
-      type: values.type,
-      theme: values.theme,
+      categorie: values.categorie,
       difficulte: values.difficulte,
       noteMoyenne: values.noteMoyenne,
       popularite: values.popularite,
@@ -622,8 +614,7 @@
     setField('game-duree-min', game.dureeMin);
     setField('game-duree-max', game.dureeMax);
     setField('game-annee', game.annee);
-    setField('game-type', game.type);
-    setField('game-theme', game.theme);
+    setField('game-categorie', game.categorie);
     setField('game-difficulte', game.difficulte);
     setField('game-note', game.noteMoyenne);
     setField('game-popularite', game.popularite);
@@ -747,14 +738,13 @@
       { label: '30 minutes maximum', value: 30 }, { label: '45 minutes maximum', value: 45 },
       { label: '1 heure maximum', value: 60 }, { label: '1 h 30 maximum', value: 90 },
       { label: '2 heures maximum', value: 120 } ] },
-    { key: 'types', question: 'Quel type de jeu vous attire le plus ?', help: 'Un seul choix suffit. Vous pouvez aussi passer la question si vous n’avez pas d’envie précise.', options: [
+    { key: 'categories', question: 'Quelle catégorie de jeu vous attire le plus ?', help: 'Un seul choix suffit. Vous pouvez aussi passer la question si vous n’avez pas d’envie précise.', options: [
       { label: 'Stratégie', value: ['Stratégie'] }, { label: 'Familial', value: ['Familial'] },
       { label: 'Abstrait', value: ['Abstrait'] }, { label: 'Ambiance', value: ['Ambiance'] },
-      { label: 'Coopératif', value: ['Coopératif'] }, { label: 'Bluff', value: ['Bluff'] } ] },
-    { key: 'themes', question: 'Quel univers préférez-vous ?', help: 'Le décor du jeu, pas son type : fantastique, science-fiction, histoire, animaux…', options: [
+      { label: 'Coopératif', value: ['Coopératif'] }, { label: 'Bluff', value: ['Bluff'] },
       { label: 'Fantastique', value: ['Fantastique'] }, { label: 'Science-fiction', value: ['Science-fiction'] },
       { label: 'Historique', value: ['Historique'] }, { label: 'Animaux', value: ['Animaux'] },
-      { label: 'Aventure', value: ['Aventure'] }, { label: 'Abstrait', value: ['Abstrait'] } ] },
+      { label: 'Aventure', value: ['Aventure'] } ] },
     { key: 'difficulteMax', question: 'Quelle difficulté maximale acceptez-vous ?', help: 'La difficulté est notée de 1 (très facile) à 5 (expert). Tout jeu plus difficile que votre choix sera écarté.', options: [
       { label: 'Facile — jusqu’à 2', value: 2 }, { label: 'Moyenne — jusqu’à 3', value: 3 },
       { label: 'Difficile — jusqu’à 4', value: 4 }, { label: 'Expert — jusqu’à 5', value: 5 } ] }
@@ -839,8 +829,7 @@
       && !(g.nbJoueursMin <= quizState.answers.joueurs && quizState.answers.joueurs <= g.nbJoueursMax)) { return false; }
     if (quizState.answers.age !== undefined && !(g.ageMin <= quizState.answers.age)) { return false; }
     if (quizState.answers.dureeMax !== undefined && !(g.dureeMax <= quizState.answers.dureeMax)) { return false; }
-    if (quizState.answers.types && quizState.answers.types.indexOf(g.type) === -1) { return false; }
-    if (quizState.answers.themes && quizState.answers.themes.indexOf(g.theme) === -1) { return false; }
+    if (quizState.answers.categories && quizState.answers.categories.indexOf(g.categorie) === -1) { return false; }
     if (quizState.answers.difficulteMax !== undefined && !(g.difficulte <= quizState.answers.difficulteMax)) { return false; }
     return true;
   }
@@ -907,8 +896,7 @@
       if (quizState.answers.joueurs !== undefined) { parts.push(quizState.answers.joueurs + ' joueurs'); }
       if (quizState.answers.age !== undefined) { parts.push('plus jeune : ' + quizState.answers.age + ' ans'); }
       if (quizState.answers.dureeMax !== undefined) { parts.push('durée max : ' + quizState.answers.dureeMax + ' min'); }
-      if (quizState.answers.types) { parts.push('type : ' + quizState.answers.types.join(', ')); }
-      if (quizState.answers.themes) { parts.push('univers : ' + quizState.answers.themes.join(', ')); }
+      if (quizState.answers.categories) { parts.push('catégorie : ' + quizState.answers.categories.join(', ')); }
       if (quizState.answers.difficulteMax !== undefined) { parts.push('difficulté max : ' + quizState.answers.difficulteMax + '/5'); }
       recap.textContent = parts.length ? 'Vos critères : ' + parts.join(' · ') : 'Aucun critère renseigné : les jeux les plus populaires.';
       recap.removeAttribute('hidden');
@@ -961,8 +949,7 @@
     setField('game-duree-min', candidate.dureeMin !== undefined ? candidate.dureeMin : '');
     setField('game-duree-max', candidate.dureeMax !== undefined ? candidate.dureeMax : '');
     setField('game-annee', candidate.annee !== undefined ? candidate.annee : '');
-    setField('game-type', candidate.type || '');
-    setField('game-theme', candidate.theme || '');
+    setField('game-categorie', candidate.categorie || '');
     setField('game-difficulte', candidate.difficulte !== undefined ? candidate.difficulte : '');
     setField('game-note', candidate.noteMoyenne !== undefined ? candidate.noteMoyenne : '');
     setField('game-popularite', candidate.popularite !== undefined ? candidate.popularite : '');
@@ -1015,8 +1002,7 @@
             if (c.nbJoueursMin !== undefined) { meta.push(c.nbJoueursMin + '–' + (c.nbJoueursMax || c.nbJoueursMin) + ' joueurs'); }
             if (c.dureeMin !== undefined) { meta.push(c.dureeMin + '–' + (c.dureeMax || c.dureeMin) + ' min'); }
             if (c.annee) { meta.push(String(c.annee)); }
-            if (c.type) { meta.push(c.type); }
-            if (c.theme) { meta.push(c.theme); }
+            if (c.categorie) { meta.push(c.categorie); }
             var info = document.createElement('div');
             if (c.image) {
               var thumb = document.createElement('img');
@@ -1173,8 +1159,7 @@
     bindInput('duree-input');
     bindInput('difficulte-input');
     bindInput('sort-select');
-    bindChips('types-filter');
-    bindChips('themes-filter');
+    bindChips('categories-filter');
 
     var resetBtn = getElement('reset-filters');
     if (resetBtn) {

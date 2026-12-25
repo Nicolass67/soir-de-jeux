@@ -35,14 +35,8 @@
       }
     }
 
-    if (Array.isArray(criteria.types) && criteria.types.length > 0) {
-      if (criteria.types.indexOf(game.type) === -1) {
-        return false;
-      }
-    }
-
-    if (Array.isArray(criteria.themes) && criteria.themes.length > 0) {
-      if (criteria.themes.indexOf(game.theme) === -1) {
+    if (Array.isArray(criteria.categories) && criteria.categories.length > 0) {
+      if (criteria.categories.indexOf(game.categorie) === -1) {
         return false;
       }
     }
@@ -105,13 +99,9 @@
       answered++;
       if (game.dureeMax <= a.dureeMax) { score++; }
     }
-    if (a.types && a.types.length > 0) {
+    if (a.categories && a.categories.length > 0) {
       answered++;
-      if (a.types.indexOf(game.type) !== -1) { score++; }
-    }
-    if (a.themes && a.themes.length > 0) {
-      answered++;
-      if (a.themes.indexOf(game.theme) !== -1) { score++; }
+      if (a.categories.indexOf(game.categorie) !== -1) { score++; }
     }
     if (a.difficulteMax !== null && a.difficulteMax !== undefined) {
       answered++;

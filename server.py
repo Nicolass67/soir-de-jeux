@@ -130,16 +130,14 @@ def seed_demo_state():
                 "id": "perso-demo-1", "titre": "La Nuit des Lunes",
                 "description": "Un jeu de bluff sous les étoiles, ajouté par le compte de démonstration.",
                 "nbJoueursMin": 3, "nbJoueursMax": 6, "ageMin": 10,
-                "dureeMin": 45, "dureeMax": 75, "type": "Bluff",
-                "theme": "Fantastique", "difficulte": 3, "noteMoyenne": 4.1,
+                "dureeMin": 45, "dureeMax": 75, "categorie": "Bluff", "difficulte": 3, "noteMoyenne": 4.1,
                 "popularite": 55, "annee": 2024, "editeur": "Démo Éditions",
             },
             {
                 "id": "perso-demo-2", "titre": "Cartes du Capitaine",
                 "description": "Navigation et répartitions de cartes pour trois à cinq marins.",
                 "nbJoueursMin": 3, "nbJoueursMax": 5, "ageMin": 8,
-                "dureeMin": 30, "dureeMax": 45, "type": "Familial",
-                "theme": "Aventure", "difficulte": 2, "noteMoyenne": 3.9,
+                "dureeMin": 30, "dureeMax": 45, "categorie": "Familial", "difficulte": 2, "noteMoyenne": 3.9,
                 "popularite": 48, "annee": 2023, "editeur": "Démo Éditions",
             },
         ],
@@ -328,33 +326,29 @@ def _infobox_field(wikitext, labels):
 
 def _map_type_theme(text):
     t = text.lower()
+    if "bluff" in t or "deception" in t:
+        return "Bluff"
     if "cooperative" in t or "coopératif" in t:
-        typ = "Coopératif"
-    elif "bluff" in t or "deception" in t:
-        typ = "Bluff"
-    elif "strategy" in t or "stratégie" in t:
-        typ = "Stratégie"
-    elif "abstract" in t or "abstrait" in t:
-        typ = "Abstrait"
-    elif "family" in t or "familial" in t:
-        typ = "Familial"
-    else:
-        typ = ""
-    if "science-fiction" in t or "sci-fi" in t or "science fiction" in t:
-        theme = "Science-fiction"
-    elif "historical" in t or "historique" in t:
-        theme = "Historique"
-    elif "fantasy" in t or "fantastique" in t or "magic" in t:
-        theme = "Fantastique"
-    elif "animal" in t:
-        theme = "Animaux"
-    elif "adventure" in t or "aventure" in t:
-        theme = "Aventure"
-    elif "abstract" in t:
-        theme = "Abstrait"
-    else:
-        theme = ""
-    return typ, theme
+        return "Coopératif"
+    if "party" in t or "ambiance" in t or "social" in t:
+        return "Ambiance"
+    if "strategy" in t or "stratégie" in t or "wargame" in t or "military" in t or "tactics" in t or "economic" in t or "civilization" in t:
+        return "Stratégie"
+    if "family" in t or "familial" in t:
+        return "Familial"
+    if "fantasy" in t or "fantastique" in t or "magic" in t:
+        return "Fantastique"
+    if "science-fiction" in t or "sci-fi" in t or "science fiction" in t or "science" in t:
+        return "Science-fiction"
+    if "historical" in t or "history" in t or "historique" in t:
+        return "Historique"
+    if "animal" in t or "zoo" in t:
+        return "Animaux"
+    if "adventure" in t or "aventure" in t:
+        return "Aventure"
+    if "abstract" in t or "abstrait" in t:
+        return "Abstrait"
+    return ""
 
 
 _SEARCH_CACHE = {}
@@ -438,11 +432,9 @@ def _enrich_candidate(lang, title):
     text = (candidate.get("description", "") + " " + title).lower()
     if _is_board_game_text(text):
         score += 2
-    typ, theme = _map_type_theme(text)
-    if typ:
-        candidate["type"] = typ
-    if theme:
-        candidate["theme"] = theme
+    cat = _map_type_theme(text)
+    if cat:
+        candidate["categorie"] = cat
     if "cooperative" in text or "coopératif" in text:
         candidate["cooperative"] = True
     if "dice" in text or "random" in text or "hasard" in text:
@@ -537,11 +529,9 @@ def _bgg_search(query):
         categories = [c.get("value", "") for c in game.iter("category")]
         mechanics = [m.get("value", "") for m in game.iter("mechanic")]
         if categories or mechanics:
-            typ, theme = _map_type_theme(" ".join(categories + mechanics))
-            if typ:
-                candidate["type"] = typ
-            if theme:
-                candidate["theme"] = theme
+            cat = _map_type_theme(" ".join(categories + mechanics))
+            if cat:
+                candidate["categorie"] = cat
         if any("cooperative" in c.lower() for c in categories) or any("cooperative" in m.lower() for m in mechanics):
             candidate["cooperative"] = True
         if any("dice" in m.lower() or "random" in m.lower() for m in mechanics):
@@ -780,30 +770,31 @@ def search_board_games(query):
     is_random = any("dice" in s or "random" in s or "chance" in s for s in mech_slugs)
     if is_random:
         cand["hasard"] = True
-    if any(s in ("bluffing", "bluff", "deception") or "bluff" in s for s in cat_slugs):
-        cand["type"] = "Bluff"
+    # Catégorie unique : priorité Bluff > Coopératif > Ambiance > Stratégie > Familial > Fantastique > Science-fiction > Historique > Animaux > Aventure > Abstrait > Familial (par défaut)
+    if any("bluff" in s or "deception" in s for s in cat_slugs):
+        cand["categorie"] = "Bluff"
     elif is_coop:
-        cand["type"] = "Coopératif"
-    elif any(s in ("party", "party-game", "social", "ambiance") or "party" in s or "social" in s for s in cat_slugs):
-        cand["type"] = "Ambiance"
-    elif any(s in ("abstract", "abstract-game", "pure-abstract") for s in cat_slugs):
-        cand["type"] = "Abstrait"
-    elif any(s in ("strategy", "economic", "civilization", "wargame", "military", "tactics", "strategy-game") or "strategy" in s for s in cat_slugs):
-        cand["type"] = "Stratégie"
-    elif any(s in ("family", "family-game") for s in cat_slugs):
-        cand["type"] = "Familial"
-    if any("fantasy" in s or "magic" in s or "fantastique" in s for s in cat_slugs):
-        cand["theme"] = "Fantastique"
+        cand["categorie"] = "Coopératif"
+    elif any("party" in s or "social" in s or "ambiance" in s or "cereal-games" in s for s in cat_slugs):
+        cand["categorie"] = "Ambiance"
+    elif any("strategy" in s or "wargame" in s or "military" in s or "tactics" in s or "economic" in s or "civilization" in s for s in cat_slugs):
+        cand["categorie"] = "Stratégie"
+    elif any("family" in s or "card-game" in s or "word-game" in s or "roll-and-move" in s or "traditional-game" in s or "mind-game" in s or "video-game-theme" in s or "german-style" in s or "anime" in s or "comic" in s or "care-bears" in s or "movies-tv" in s or "murder-mystery" in s or "mystery" in s or "investigation" in s or s in ("number", "card", "word") for s in cat_slugs):
+        cand["categorie"] = "Familial"
+    elif any("fantasy" in s or "magic" in s or "fantastique" in s for s in cat_slugs):
+        cand["categorie"] = "Fantastique"
     elif any("sci-fi" in s or "science-fiction" in s or "science" in s for s in cat_slugs):
-        cand["theme"] = "Science-fiction"
+        cand["categorie"] = "Science-fiction"
     elif any("historical" in s or "history" in s or "historique" in s for s in cat_slugs):
-        cand["theme"] = "Historique"
+        cand["categorie"] = "Historique"
     elif any("animal" in s or "zoo" in s for s in cat_slugs):
-        cand["theme"] = "Animaux"
+        cand["categorie"] = "Animaux"
     elif any("adventure" in s or "aventure" in s for s in cat_slugs):
-        cand["theme"] = "Aventure"
-    elif any(s in ("abstract", "abstract-game", "pure-abstract") for s in cat_slugs):
-        cand["theme"] = "Abstrait"
+        cand["categorie"] = "Aventure"
+    elif any("abstract" in s or s in ("abstract", "abstract-game", "pure-abstract") for s in cat_slugs):
+        cand["categorie"] = "Abstrait"
+    else:
+        cand["categorie"] = "Familial"
     _SEARCH_CACHE[key] = (time.time(), [cand])
     return [cand]
 
