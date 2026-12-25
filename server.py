@@ -13,6 +13,7 @@ sessions côté serveur dans un cookie httpOnly, blocage après 5 échecs de
 connexion, en-têtes de sécurité. En production, servez ce serveur derrière
 HTTPS (proxy inverse) : le cookie reçoit alors le flag Secure.
 """
+import base64
 import difflib
 import hashlib
 import hmac
@@ -42,6 +43,27 @@ if not DEPLOYED_COMMIT:
             DEPLOYED_COMMIT = _vf.read().strip()
     except Exception:
         DEPLOYED_COMMIT = ""
+
+
+def _image_to_data_uri(url):
+    """Convertit une URL d'image en data URI base64 (téléchargée au serveur).
+    Retourne l'URL d'origine si le téléchargement échoue."""
+    if not url or not isinstance(url, str):
+        return url
+    if url.startswith("data:image/"):
+        return url
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "SoirDeJeux/1.0"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            ct = resp.headers.get_content_type() or "image/jpeg"
+            if not ct.startswith("image/"):
+                return url
+            raw = resp.read()
+            if len(raw) > 2_000_000:
+                return url
+            return f"data:{ct};base64," + base64.b64encode(raw).decode("ascii")
+    except Exception:
+        return url
 
 
 def check_github_update():
@@ -435,10 +457,6 @@ def _enrich_candidate(lang, title):
     cat = _map_type_theme(text)
     if cat:
         candidate["categorie"] = cat
-    if "cooperative" in text or "coopératif" in text:
-        candidate["cooperative"] = True
-    if "dice" in text or "random" in text or "hasard" in text:
-        candidate["hasard"] = True
     if candidate.get("dureeMin") and candidate["dureeMin"] >= 90:
         candidate["difficulte"] = 4
     elif candidate.get("dureeMin") and candidate["dureeMin"] >= 60:
@@ -532,10 +550,6 @@ def _bgg_search(query):
             cat = _map_type_theme(" ".join(categories + mechanics))
             if cat:
                 candidate["categorie"] = cat
-        if any("cooperative" in c.lower() for c in categories) or any("cooperative" in m.lower() for m in mechanics):
-            candidate["cooperative"] = True
-        if any("dice" in m.lower() or "random" in m.lower() for m in mechanics):
-            candidate["hasard"] = True
         publisher = next(
             (p.get("value", "") for p in game.iter("link") if p.get("type") == "publisher"),
             "",
@@ -645,7 +659,7 @@ def search_board_games(query):
             img = chosen["image"].strip()
             if img.startswith("/"):
                 img = "https://api.theboardgamedb.com" + img
-            cand["image"] = img
+            cand["image"] = _image_to_data_uri(img)
         r = chosen.get("rating") or {}
         if isinstance(r, dict) and isinstance(r.get("average"), (int, float)):
             cand["noteMoyenne"] = round(r["average"] / 2.0, 1)
@@ -730,7 +744,7 @@ def search_board_games(query):
         img = d["image"].strip()
         if img.startswith("/"):
             img = "https://api.theboardgamedb.com" + img
-        cand["image"] = img
+        cand["image"] = _image_to_data_uri(img)
     op = d.get("originalPublisher")
     if isinstance(op, dict) and isinstance(op.get("name"), str) and op["name"].strip():
         cand["editeur"] = op["name"].strip()
@@ -765,11 +779,6 @@ def search_board_games(query):
                 mech_slugs.append(item["slug"].lower())
     all_slugs = cat_slugs + mech_slugs
     is_coop = any("cooperative" in s or "coop" in s for s in all_slugs)
-    if is_coop:
-        cand["cooperative"] = True
-    is_random = any("dice" in s or "random" in s or "chance" in s for s in mech_slugs)
-    if is_random:
-        cand["hasard"] = True
     # Catégorie unique : priorité Bluff > Coopératif > Ambiance > Stratégie > Familial > Fantastique > Science-fiction > Historique > Animaux > Aventure > Abstrait > Familial (par défaut)
     if any("bluff" in s or "deception" in s for s in cat_slugs):
         cand["categorie"] = "Bluff"

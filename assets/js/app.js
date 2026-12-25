@@ -519,9 +519,7 @@
       categorie: fieldValue('game-categorie') || 'Familial',
       difficulte: fieldInteger('game-difficulte', 3),
       noteMoyenne: fieldNumber('game-note', 4.0),
-      popularite: fieldInteger('game-popularite', 50),
-      cooperative: !!getElement('game-cooperative') && getElement('game-cooperative').checked,
-      hasard: !!getElement('game-hasard') && getElement('game-hasard').checked
+      popularite: fieldInteger('game-popularite', 50)
     };
 
     var error = validateCustomGame(values);
@@ -550,8 +548,6 @@
       difficulte: values.difficulte,
       noteMoyenne: values.noteMoyenne,
       popularite: values.popularite,
-      cooperative: values.cooperative,
-      hasard: values.hasard,
       annee: values.annee,
       editeur: values.editeur
     };
@@ -619,10 +615,6 @@
     setField('game-note', game.noteMoyenne);
     setField('game-popularite', game.popularite);
     setField('game-image', game.image || '');
-    var coop = getElement('game-cooperative');
-    if (coop) { coop.checked = !!game.cooperative; }
-    var hasard = getElement('game-hasard');
-    if (hasard) { hasard.checked = !!game.hasard; }
     var banner = getElement('edit-banner');
     if (banner) {
       banner.removeAttribute('hidden');
@@ -955,10 +947,6 @@
     setField('game-popularite', candidate.popularite !== undefined ? candidate.popularite : '');
     setField('game-age-min', candidate.ageMin !== undefined ? candidate.ageMin : '');
     setField('game-image', candidate.image || '');
-    var coop = getElement('game-cooperative');
-    if (coop) { coop.checked = !!candidate.cooperative; }
-    var hasard = getElement('game-hasard');
-    if (hasard) { hasard.checked = !!candidate.hasard; }
     var titre = getElement('game-titre');
     if (titre) { titre.focus(); }
     showFormMessage('success', 'Fiche pré-remplie : vérifiez les champs, puis confirmez avec « Ajouter le jeu ».');
