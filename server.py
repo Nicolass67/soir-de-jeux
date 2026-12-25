@@ -198,6 +198,10 @@ def load_users():
             write_state("demo", seed_demo_state())
         if not os.path.exists(state_path("Claire")):
             write_state("Claire", {"customGames": [], "favorites": [], "hiddenIds": []})
+        try:
+            _sync_states_from_github()
+        except Exception:
+            pass
         return users
     users = {
         "demo": make_user(demo_password),
@@ -211,6 +215,11 @@ def load_users():
         write_state("demo", seed_demo_state())
     if not os.path.exists(state_path("Claire")):
         write_state("Claire", {"customGames": [], "favorites": [], "hiddenIds": []})
+    # Restaure les états depuis GitHub (survit aux déploiements)
+    try:
+        _sync_states_from_github()
+    except Exception:
+        pass
     return users
 
 
@@ -221,6 +230,90 @@ def save_users(users):
 
 def state_path(username):
     return os.path.join(DATA_DIR, "state_" + username + ".json")
+
+
+# --- Persistance GitHub : les états sont sauvegardés sur la branche « data » ---
+# Le filesystem de Render est éphémère : chaque déploiement réinitialise /app.
+# On pousse donc les fichiers d'état sur GitHub à chaque modification, et on
+# les restaure au démarrage. Cela évite la perte du catalogue après deploy.
+_GITHUB_REPO = "Nicolass67/soir-de-jeux"
+_GITHUB_BRANCH = "data"
+_GITHUB_STATE_FILE = "states.json"
+
+
+def _github_token():
+    return os.environ.get("SDJ_GITHUB_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+
+
+def _load_states_from_github():
+    """Retourne dict {username: state} depuis GitHub, ou None si indispo."""
+    token = _github_token()
+    if not token:
+        return None
+    try:
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{_GITHUB_REPO}/contents/{_GITHUB_STATE_FILE}?ref={_GITHUB_BRANCH}",
+            headers={"Authorization": f"Bearer {token}", "User-Agent": "SoirDeJeux/1.0", "Accept": "application/vnd.github+json"},
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        import base64 as _b64
+        content = _b64.b64decode(data["content"]).decode("utf-8")
+        return json.loads(content)
+    except Exception:
+        return None
+
+
+def _save_states_to_github(states):
+    """Pousse states.json sur GitHub (branch data). Silencieux si erreur."""
+    token = _github_token()
+    if not token:
+        return
+    try:
+        import base64 as _b64
+        payload = {
+            "branch": _GITHUB_BRANCH,
+            "message": "Mise à jour des états (auto)",
+            "content": _b64.b64encode(json.dumps(states, ensure_ascii=False, indent=2).encode("utf-8")).decode("ascii"),
+        }
+        # Vérifie si le fichier existe pour passer le sha
+        try:
+            req_get = urllib.request.Request(
+                f"https://api.github.com/repos/{_GITHUB_REPO}/contents/{_GITHUB_STATE_FILE}?ref={_GITHUB_BRANCH}",
+                headers={"Authorization": f"Bearer {token}", "User-Agent": "SoirDeJeux/1.0", "Accept": "application/vnd.github+json"},
+            )
+            with urllib.request.urlopen(req_get, timeout=5) as r:
+                existing = json.loads(r.read().decode("utf-8"))
+                payload["sha"] = existing["sha"]
+        except Exception:
+            pass
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{_GITHUB_REPO}/contents/{_GITHUB_STATE_FILE}",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Authorization": f"Bearer {token}", "User-Agent": "SoirDeJeux/1.0", "Accept": "application/vnd.github+json", "Content-Type": "application/json"},
+            method="PUT",
+        )
+        urllib.request.urlopen(req, timeout=5).read()
+    except Exception:
+        pass
+
+
+def _sync_states_from_github():
+    """Restaure les états locaux depuis GitHub au démarrage (si dispo).
+    Retourne True si un état a été restauré."""
+    states = _load_states_from_github()
+    if not states or not isinstance(states, dict):
+        return False
+    restored = False
+    for username, state in states.items():
+        if username not in ("demo", "Claire"):
+            continue
+        try:
+            write_state(username, state)
+            restored = True
+        except Exception:
+            pass
+    return restored
 
 
 SEED_IDS = [f"jeu-{i:02d}" for i in range(1, 51)]
@@ -250,6 +343,23 @@ def read_state(username):
 def write_state(username, state):
     with open(state_path(username), "w", encoding="utf-8") as fh:
         json.dump(state, fh, indent=2)
+    # Pousse sur GitHub pour survivre aux déploiements
+    try:
+        import threading
+        def _push():
+            states = {}
+            for u in ("demo", "Claire"):
+                p = state_path(u)
+                if os.path.exists(p):
+                    try:
+                        with open(p, encoding="utf-8") as fh:
+                            states[u] = json.load(fh)
+                    except Exception:
+                        pass
+            _save_states_to_github(states)
+        threading.Thread(target=_push, daemon=True).start()
+    except Exception:
+        pass
 
 
 def client_ip(handler):
